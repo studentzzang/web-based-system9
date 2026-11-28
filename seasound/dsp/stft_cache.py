@@ -49,7 +49,7 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def load_or_compute_stft(recording_path, *, audio_root=None):
+def load_or_compute_stft(recording_path, *, audio_root=None, parameters=None):
     # 1. YAML 설정 읽기
     config = load_config()
     options = config["stft"]
@@ -75,6 +75,12 @@ def load_or_compute_stft(recording_path, *, audio_root=None):
         raise ValueError("허용되지 않은 경로입니다.")
     if not wav_path.is_file():
         raise FileNotFoundError("WAV 파일을 찾지 못했습니다.")
+    if audio_root is None or parameters is not None:
+        header = sf.info(wav_path)
+        if audio_root is None and header.channels != 1:
+            raise ValueError("Mono WAV만 지원합니다.")
+        if parameters is not None:
+            parameters.update(options, original_rate_hz=header.samplerate, target_rate_hz=config["sample_rate"])
     stat = wav_path.stat()
 
     # 기본 VTUAD 캐시를 재사용하고 외부 데이터셋은 루트별로 구분합니다.

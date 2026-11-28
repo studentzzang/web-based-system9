@@ -2,11 +2,11 @@
 import numpy as np
 from scipy.ndimage import convolve1d, maximum_filter1d
 
-from dsp.explorer_spectrogram import lofar_chunk
+from dsp.explorer_spectrogram import lofar_chunk, mode_hop
 
 
 TONAL_BAND_HZ = (10, 500)
-FRAME_SECONDS = 0.25
+FRAME_SECONDS = mode_hop("lofar")
 CONTEXT_SECONDS = 3
 MIN_PEAK_DB = 6.0
 MIN_STANDARD_SCORE = 2.5

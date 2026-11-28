@@ -83,9 +83,15 @@ def envelope(samples, rate, low, high):
 
 def spectrum(samples, rate, cfg, bounds=None, min_fft_seconds=0):
     """Sum linear envelope power across passbands. A quiet band gets no extra weight."""
+    combined, _ = _window_spectra(samples, rate, cfg, bounds, min_fft_seconds)
+    return combined
+
+
+def _window_spectra(samples, rate, cfg, bounds=None, min_fft_seconds=0):
     bands = [bounds] if bounds is not None else cfg["carrier_bands_hz"]
     env_rate = cfg["envelope_rate"]
     combined = None
+    band_spectra = []
     if not np.isfinite(samples).all():
         raise ValueError("WAV에 유효하지 않은 신호 값이 있습니다.")
     for low, high in bands:
@@ -99,13 +105,45 @@ def spectrum(samples, rate, cfg, bounds=None, min_fft_seconds=0):
                                   detrend="constant", scaling="density")
         if env.std() < max(1e-12, .02 * env.mean()):
             power.fill(0)
+        resolution = env_rate / len(env)
+        band_spectra.append(((low, high), (freq, power, resolution)))
         if combined is None:
             combined = power.astype(np.float64)
         else:
             combined += power
     if combined is None:
         raise ValueError("샘플레이트에 맞는 DEMON 입력 대역이 없습니다.")
-    return freq, combined, env_rate / len(env)
+    return (freq, combined, resolution), band_spectra
+
+
+def analyze_clip_modulation(blocks, rate, cfg, bounds=None):
+    """Collect harmonic evidence and the strongest clip peak from the same spectra."""
+    low, high = cfg["modulation_range_hz"]
+    window_seconds = cfg["window_seconds"]
+    last_bin = math.ceil(high * window_seconds) + 1
+    frequencies = np.arange(last_bin + 1) / window_seconds
+    in_band = (frequencies >= low) & (frequencies <= high)
+    clip_power = np.zeros_like(frequencies)
+    detected_windows = 0
+    harmonic_windows = []
+
+    def peaks_in_band(power):
+        peaks, _ = find_peaks(power)
+        return peaks[in_band[peaks]]
+
+    for samples in blocks:
+        combined, bands = _window_spectra(samples, rate, cfg, bounds)
+        native, power, _ = combined
+        harmonic_windows.append(_analyze_window_spectra(combined, bands, cfg, bounds))
+        window_power = np.interp(frequencies, native, power)
+        clip_power += (len(samples) / rate) * window_power
+        detected_windows += bool(peaks_in_band(window_power).size)
+
+    peaks = peaks_in_band(clip_power)
+    if not peaks.size:
+        return None, detected_windows, harmonic_windows
+    peak = peaks[np.argmax(clip_power[peaks])]
+    return float(frequencies[peak]), detected_windows, harmonic_windows
 
 
 @dataclass(frozen=True)
@@ -118,7 +156,7 @@ class Evidence:
     bands: tuple = ()
 
 
-def analyze_spectrum(freq, power, resolution, cfg):
+def analyze_spectrum(freq, power, resolution, cfg, *, dominant_only=False):
     """Detect modulation and harmonic families in one power spectrum."""
     low, high = cfg["modulation_range_hz"]
     mask = (freq >= low) & (freq <= high)
@@ -140,7 +178,7 @@ def analyze_spectrum(freq, power, resolution, cfg):
                        out=np.zeros_like(curvature), where=curvature != 0)
     lines = freq[peaks] + step * np.clip(offset, -.5, .5)
     dominant = float(lines[np.argmax(power[peaks])])
-    if len(lines) < 2:
+    if dominant_only or len(lines) < 2:
         return dominant, resolution, []
     orders = np.arange(1, cfg["max_harmonic"] + 1)
     seeds = np.unique(np.r_[np.diff(lines), (lines[:, None] / orders).ravel()])
@@ -179,20 +217,16 @@ def analyze_spectrum(freq, power, resolution, cfg):
 
 def analyze_window(samples, rate, cfg, bounds=None):
     """Keep the combined dominant line, but detect harmonic evidence per band."""
+    combined, bands = _window_spectra(samples, rate, cfg, bounds)
+    return _analyze_window_spectra(combined, bands, cfg, bounds)
+
+
+def _analyze_window_spectra(combined_spectrum, bands, cfg, bounds):
     if bounds is not None or cfg.get("band_analysis", "combined") == "combined":
-        return analyze_spectrum(*spectrum(samples, rate, cfg, bounds), cfg)
+        return analyze_spectrum(*combined_spectrum, cfg)
 
-    bands = []
-    for low, high in cfg["carrier_bands_hz"]:
-        high = min(high, rate / 2)
-        if low < high:
-            bands.append(((low, high), spectrum(samples, rate, cfg, (low, high))))
-    if not bands:
-        raise ValueError("샘플레이트에 맞는 DEMON 입력 대역이 없습니다.")
-
-    freq, _, resolution = bands[0][1]
-    combined = np.sum([power for _, (_, power, _) in bands], axis=0)
-    dominant, _, _ = analyze_spectrum(freq, combined, resolution, cfg)
+    freq, combined, resolution = combined_spectrum
+    dominant, _, _ = analyze_spectrum(freq, combined, resolution, cfg, dominant_only=True)
     lo, hi = cfg["modulation_range_hz"]
     mask = (freq >= lo) & (freq <= hi)
     total = float(combined[mask].sum())
@@ -210,14 +244,10 @@ def analyze_window(samples, rate, cfg, bounds=None):
 
     # Keep one actual observed family for each nearby base frequency. Do not
     # invent extra orders by combining unrelated peaks from different bands.
-    weights = cfg["score_weights"]
-    def quality(item):
-        return (weights["explained_power"] * item.share
-                + weights["harmonic_count"] * min(len(item.orders) / 4, 1))
 
     unique = []
     tol = cfg["match_bins"] * resolution
-    for item in sorted(candidates, key=lambda e: (-quality(e), e.hz, e.orders)):
+    for item in sorted(candidates, key=lambda e: (-_quality(e, cfg), e.hz, e.orders)):
         # Preserve the best actually observed family; record supporting bands.
         match = next((i for i, kept in enumerate(unique)
                       if abs(item.hz - kept.hz) <= tol
@@ -469,10 +499,10 @@ def longest_rpm_run(track, ranges, cfg):
     return dict(windows=len(longest), start=start, end=end, seconds=end - start)
 
 
-def clip_shaft_evidence(windows, ranges, cfg):
+def clip_shaft_evidence(windows, ranges, cfg, *, ranked=None):
     """Rank clip evidence by observed windows and present conditional conversions."""
     centers = [(start + end) / 2 for start, end in ranges]
-    candidates, _ = rank_windows(windows, cfg, centers, limit=12)
+    candidates = rank_windows(windows, cfg, centers, limit=12)[0] if ranked is None else ranked
     for candidate in candidates:
         candidate["continuity"] = longest_rpm_run(candidate["track"], ranges, cfg)
 

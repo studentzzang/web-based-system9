@@ -13,12 +13,13 @@ import time
 
 import numpy as np
 import soundfile as sf
-from flask import Blueprint, current_app, jsonify, request, send_file
+from logging_utils.explorer_log import logged
+from flask import g, Blueprint, current_app, jsonify, request, send_file
 from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, welch
 
-from dsp import demon
-from dsp.explorer_spectrogram import MODES, recording_spectrogram
+from dsp import demon, tonal as tonal_settings
+from dsp.explorer_spectrogram import MODE_PARAMETERS, MODES, recording_spectrogram
 from dsp.tonal import TONAL_BAND_HZ, representative_tonal
 
 explorer_bp = Blueprint('recordings', __name__, url_prefix='/api/recordings')
@@ -201,7 +202,7 @@ def waveform():
                        times=times, min=minima, max=maxima, channel_mix='mean')
 
 
-def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None):
+def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None, *, background=False, stage=None):
     """Welch tonal peaks plus conditional RPM evidence for the segment API."""
     x = np.asarray(samples, dtype=np.float64)
     if not np.isfinite(x).all():
@@ -224,6 +225,13 @@ def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None):
     empty['tonals'] = [dict(hz=float(f[p]), relative_db=round(float(db[p]), 2)) for p in candidates[:5]]
     if len(x) < 2 * rate:
         return empty
+    if stage:
+        stage("demon")
+    if background:
+        combined = demon.spectrum(x, rate, cfg, bounds)
+        dominant, _, _ = demon.analyze_spectrum(*combined, cfg, dominant_only=True)
+        empty["modulation_hz"] = round(dominant, 3) if dominant is not None else None
+        return empty
     window = demon.analyze_window(x, rate, cfg, bounds)
     dominant = window[0]
     empty["modulation_hz"] = round(dominant, 3) if dominant is not None else None
@@ -242,35 +250,57 @@ def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None):
     return empty
 
 
-def clip_analysis(source, cfg, bounds, background, blades):
+def clip_analysis(source, cfg, bounds, background, blades, *, stage=None):
     rate = source.samplerate
     if source.frames < 2:
         raise ValueError('분석할 음향 샘플이 부족합니다.')
 
     windows = demon.window_ranges(source.frames, rate, cfg)
-    ranges = [(first / rate, last / rate) for first, last in windows]
-    measurements = []
-    candidates, shaft_groups, reference = [], [], None
-    method = "multiband_harmonics"
-    if not background:
+    def mono_blocks():
         for first, last in windows:
             source.seek(first)
             samples = source.read(last - first, dtype="float64", always_2d=True).mean(axis=1)
             if len(samples) != last - first:
                 raise ValueError('WAV 파일 길이가 올바르지 않습니다.')
-            measurements.append(demon.analyze_window(samples, rate, cfg, bounds))
-        candidates, shaft_groups, reference = demon.clip_shaft_evidence(measurements, ranges, cfg)
-        if blades:
-            method = "explicit_blade_pass"
-            centers = [(first + last) / 2 for first, last in ranges]
-            shaft_groups = demon.blade_pass_rpm(measurements, blades, cfg, centers=centers)
+            yield samples
 
+    candidates, shaft_groups, reference = [], [], None
+    hz = None
+    modulated_segments = 0
+    method = "dominant_modulation"
+    if not background:
+        if stage:
+            stage("demon")
+        if blades is None:
+            hz, modulated_segments, measurements = demon.analyze_clip_modulation(
+                mono_blocks(), rate, cfg, bounds
+            )
+            ranges = [(start / rate, end / rate) for start, end in windows]
+            _, shaft_groups, _ = demon.clip_shaft_evidence(measurements, ranges, cfg)
+            if shaft_groups:
+                method = "multiband_harmonics"
+            elif hz is not None:
+                shaft_groups = [dict(hz=round(hz, 3), rpm=round(hz * 60, 2),
+                                     assumption="one strongest acoustic modulation period equals one shaft revolution")]
+        else:
+            method = "explicit_blade_pass"
+            measurements = [demon.analyze_window(samples, rate, cfg, bounds) for samples in mono_blocks()]
+            ranges = [(first / rate, last / rate) for first, last in windows]
+            centers = [(first + last) / 2 for first, last in ranges]
+            ranked, accepted = demon.rank_windows(measurements, cfg, centers, limit=12)
+            candidates, _, reference = demon.clip_shaft_evidence(measurements, ranges, cfg, ranked=ranked)
+            shaft_groups = demon.blade_pass_rpm(measurements, blades, cfg, centers=centers, accepted=accepted)
+            modulated_segments = sum(w[0] is not None for w in measurements)
+
+    if stage:
+        stage("lofar")
     tonal_windows = demon.window_ranges(source.frames, rate, {"window_seconds": 20, "overlap": 0})
     return {
         "scope": "clip", "start": 0, "end": source.frames / rate,
+        "tonal_segments": len(tonal_windows), "tonal_segment_seconds": 20,
         "segments": len(windows), "segment_seconds": cfg["window_seconds"], "background": background,
         "shaft_candidates": candidates, "shaft_method": method, "rpm_reference": reference,
-        "modulated_segments": sum(w[0] is not None for w in measurements),
+        "modulated_segments": modulated_segments, "modulation_hz": hz,
         "tonals": representative_tonal(source, tonal_windows), "tonal_band_hz": TONAL_BAND_HZ,
         "shafts": shaft_groups,
     }
@@ -284,7 +314,14 @@ def is_background_recording(path):
     return path.parent.name.casefold() == "background"
 
 
+def analysis_stage(value):
+    g.analysis_stage = value
+    if value not in g.analysis_methods:
+        g.analysis_methods.append(value)
+
+
 @explorer_bp.get('/analysis')
+@logged("metrics", None)
 def analysis():
     path = resolve_recording(request.args.get('path', ''))
     scope = request.args.get('scope', 'segment')
@@ -297,7 +334,9 @@ def analysis():
         raise ValueError('블레이드 수는 정수여야 합니다.')
     blades = int(blades) if blades else None
     background = is_background_recording(path)
+    g.analysis_stage = "configuration"
     cfg = demon.read_settings()
+    g.analysis_stage = "wav_open"
     with sf.SoundFile(path) as source:
         rate = source.samplerate
         low = number('band_low', cfg['carrier_bands_hz'][0][0], 0, rate / 2)
@@ -305,8 +344,19 @@ def analysis():
         if low >= high:
             raise ValueError(f'복조 대역은 0 ≤ 하한 < 상한 ≤ {rate / 2:g} Hz여야 합니다.')
         bounds = (low, high) if 'band_low' in request.args or 'band_high' in request.args else None
+        bands = [bounds] if bounds else cfg["carrier_bands_hz"]
+        g.analysis_params.update(original_rate_hz=rate, channel_mix="mean", blades=blades,
+            demon=cfg, requested_band_hz=bounds, effective_bands_hz=[[a, min(b, rate/2)] for a,b in bands if a < rate/2])
         if scope == 'clip':
-            return jsonify(clip_analysis(source, cfg, bounds, background, blades))
+            g.analysis_methods = []
+            g.analysis_params.update(tonal_band_hz=TONAL_BAND_HZ, tonal_segment_seconds=20,
+                                     lofar=MODE_PARAMETERS["lofar"], tonal_min_peak_db=tonal_settings.MIN_PEAK_DB,
+                                     tonal_min_standard_score=tonal_settings.MIN_STANDARD_SCORE,
+                                     tonal_min_temporal_support=tonal_settings.MIN_TEMPORAL_SUPPORT)
+            result = clip_analysis(source, cfg, bounds, background, blades, stage=analysis_stage)
+            g.analysis_params.update(windows=result["segments"], tonal_windows=result["tonal_segments"])
+            g.analysis_result = result
+            return jsonify(result)
         frame = int(start * rate)
         if frame >= source.frames:
             raise ValueError('분석 시작 시간이 녹음 길이를 벗어났습니다.')
@@ -317,7 +367,12 @@ def analysis():
             raise ValueError('분석 데이터가 너무 큽니다. 구간 길이를 줄이세요.')
         source.seek(frame)
         x = source.read(frames, dtype='float64', always_2d=True).mean(axis=1)
-    result = measure_signal(x, rate, bounds, (low, high), cfg, blades)
+    nperseg = min(frames, int(rate * 4), 65536)
+    g.analysis_params.update(start_sec=frame/rate, end_sec=(frame+frames)/rate, nperseg=nperseg, noverlap=nperseg//2)
+    g.analysis_methods = ["welch"]
+    g.analysis_params.update(welch_window="hann", tonal_min_hz=10, peak_prominence_db=8,
+                             floor_width_bins=31, min_excess_db=6, min_relative_db=-50)
+    result = measure_signal(x, rate, bounds, (low, high), cfg, blades, background=background, stage=analysis_stage)
     for tonal in result['tonals']:
         tonal['hz'] = round(tonal['hz'], 3)
     if result['shaft_hz'] is not None:
@@ -326,14 +381,18 @@ def analysis():
         result.update(shaft_hz=None, shaft_rpm=None, shaft_method=None, shaft_candidates=[], note='배경 녹음')
     result.update(start=frame / rate, end=(frame + frames) / rate, method='Welch PSD / Hilbert envelope + periodogram',
                   channel_mix='mean')
+    g.analysis_result = dict(result, background=background)
     return jsonify(result)
 
 
 @explorer_bp.get('/spectrogram')
+@logged("spectrogram", None)
 def spectrogram():
     mode = request.args.get('mode', '').lower()
     if mode not in MODES:
         raise ValueError('지원하지 않는 시각화 모드입니다.')
     path = resolve_recording(request.args.get('path', ''))
-    return jsonify(recording_spectrogram(path, mode))
+    g.analysis_methods = [mode]
+    g.analysis_stage = "wav_open"
+    return jsonify(recording_spectrogram(path, mode, g.analysis_params, stage=analysis_stage))
 

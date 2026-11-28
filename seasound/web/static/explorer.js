@@ -208,12 +208,21 @@ class RecordingPanel {
     const reference = result.rpm_reference;
     const evidence = this.get('shaft-evidence');
     const entries = [];
-    if (estimate) {
+    if (estimate && result.shaft_method === 'dominant_modulation') {
+      shaft.textContent = '단순 DEMON 추정 · 약 ' + estimate.rpm.toFixed(2) + ' rpm';
+      entries.push(estimate.hz.toFixed(3) + ' Hz × 60 · 가장 강한 변조를 축 1회전으로 가정');
+    } else if (estimate) {
       const hasBlades = result.shaft_method === 'explicit_blade_pass';
-      shaft.textContent = '약 ' + estimate.rpm.toFixed(2) + ' rpm 추정';
+      shaft.textContent = (hasBlades ? '날개 통과음 기반 추정' : '배음 기반 추정') +
+        ' · 약 ' + estimate.rpm.toFixed(2) + ' rpm';
       entries.push(hasBlades
         ? '날개 통과 주파수 가정 · ' + estimate.blade_pass_hz.toFixed(3) + ' Hz ÷ ' + estimate.blade_count + ' × 60'
-        : '기본 반복을 축 1회전으로 가정 · ' + estimate.hz.toFixed(3) + ' Hz × 60');
+        : estimate.hz.toFixed(3) + ' Hz × 60 · 기본 반복을 축 1회전으로 가정');
+      const run = estimate.continuity;
+      if (run?.windows) {
+        entries.push(run.start.toFixed(1) + '–' + run.end.toFixed(1) +
+          '초 · 배음 근거 ' + run.windows + '구간 연속');
+      }
     } else if (reference) {
       shaft.textContent = '회전수 추정 보류';
       entries.push('축 1회전으로 가정한 환산 참고값 · 약 ' + reference.rpm.toFixed(2) +
@@ -258,7 +267,7 @@ class RecordingPanel {
       if(token!==this.analysisEpoch || epoch!==this.epoch)return;
       const tonal = r.tonals[0];
       this.get('tonal').textContent = tonal
-        ? tonal.hz.toFixed(2) + ' Hz · ' + tonal.segments + '/' + r.segments + '구간에서 검출'
+        ? tonal.hz.toFixed(2) + ' Hz · ' + tonal.segments + '/' + (r.tonal_segments ?? r.segments) + '구간에서 검출'
         : '검출 없음';
       this.showShaftResult(r);
       message(this.get('analysis-status'), '전체 ' + r.end.toFixed(1) +

@@ -11,6 +11,7 @@ from web.simulator_api import simulator_bp
 app = Flask(__name__)
 app.register_blueprint(stft_bp)
 app.config.update(
+    EXPLORER_LOG_ROOT=os.environ.get("EXPLORER_LOG_ROOT", str(Path(__file__).resolve().parents[1] / "runs/explorer")),
     AUDIO_ROOT=os.environ.get('SEASOUND_AUDIO_ROOT', str(WAV_ROOT)),
     RECORDINGS_CSV=os.environ.get('SEASOUND_RECORDINGS_CSV', str(Path(__file__).resolve().parents[1] / 'data' / 'catalog.csv')),
     AIS_CSV=os.environ.get('SEASOUND_AIS_CSV', str(Path(__file__).resolve().parents[1] / 'data' / 'ais_clean.csv')),
