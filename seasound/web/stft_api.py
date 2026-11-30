@@ -1,6 +1,8 @@
 
 import numpy as np
-from flask import Blueprint, jsonify, request
+import soundfile as sf
+from logging_utils.explorer_log import logged
+from flask import g, Blueprint, current_app, jsonify, request
 
 from dsp.stft_cache import load_or_compute_stft
 
@@ -59,6 +61,7 @@ def reduce_spectrogram(
 
 
 @stft_bp.get("/api/stft")
+@logged("spectrogram", "stft")
 def get_stft():
     path = request.args.get("path", "").strip()
 
@@ -67,15 +70,21 @@ def get_stft():
 
     try:
         frequencies, times, power, cache_hit = (
-            load_or_compute_stft(path)
+            load_or_compute_stft(path, audio_root=current_app.config.get("AUDIO_ROOT"), parameters=g.analysis_params)
         )
 
+        g.analysis_cache = "hit" if cache_hit else "miss"
+        g.analysis_params.update(max_time_bins=600, max_freq_bins=len(frequencies) if request.args.get("detail") == "frequency" else 256)
         freq_axis, time_axis, db = reduce_spectrogram(
-            frequencies, times, power
+            frequencies, times, power,
+            max_freq_bins=len(frequencies) if request.args.get("detail") == "frequency" else 256,
         )
 
     except FileNotFoundError:
         return jsonify({"error": "WAV 파일을 찾지 못했습니다."}), 404
+
+    except sf.LibsndfileError:
+        return jsonify({"error": "WAV 파일을 해석하지 못했습니다."}), 422
 
     except ValueError as error:
         return jsonify({"error": str(error)}), 400

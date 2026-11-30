@@ -13,9 +13,14 @@ import time
 
 import numpy as np
 import soundfile as sf
-from flask import Blueprint, current_app, jsonify, request, send_file
+from logging_utils.explorer_log import logged
+from flask import g, Blueprint, current_app, jsonify, request, send_file
 from scipy.ndimage import median_filter
-from scipy.signal import butter, find_peaks, hilbert, periodogram, sosfiltfilt, welch
+from scipy.signal import find_peaks, welch
+
+from dsp import demon, tonal as tonal_settings
+from dsp.explorer_spectrogram import MODE_PARAMETERS, MODES, recording_spectrogram
+from dsp.tonal import TONAL_BAND_HZ, representative_tonal
 
 explorer_bp = Blueprint('recordings', __name__, url_prefix='/api/recordings')
 _catalog_cache = {}
@@ -197,60 +202,8 @@ def waveform():
                        times=times, min=minima, max=maxima, channel_mix='mean')
 
 
-def harmonic_families(envelope, rate):
-    """Find observed fundamentals with visible second and third harmonics."""
-    freq, power = periodogram(envelope, fs=rate, window='hann', detrend='constant')
-    step = freq[1]
-    band = (freq >= .5) & (freq <= 50)
-    if not np.any(band):
-        return []
-    reference = power[band].max()
-    if reference <= 0:
-        return []
-    db = 10 * np.log10(np.maximum(power / reference, 1e-12))
-    peaks, _ = find_peaks(db, prominence=9)
-    floor = np.median(db[band])
-    peaks = [p for p in peaks if band[p] and db[p] >= max(-26, floor + 10)]
-    # Sub-bin peak locations using the log-power parabola at a Hann peak.
-    lines = []
-    for p in peaks:
-        curvature = db[p-1] - 2 * db[p] + db[p+1]
-        shift = np.clip((db[p-1] - db[p+1]) / (2 * curvature), -.5, .5) if curvature else 0
-        lines.append(float(freq[p] + shift * step))
-    candidates = []
-    for base in lines:
-        if base < max(.5, 3 * step) or 3 * base > 50:
-            continue
-        matches = [base]
-        for order in (2, 3):
-            target = order * base
-            nearest = min(lines, key=lambda v: abs(v-target))
-            if abs(nearest-target) <= max(.65 * step, .015 * target):
-                matches.append(nearest)
-        # A second comparably strong, unrelated line makes the source ambiguous.
-        def belongs_to_family(line):
-            order = round(line / base)
-            return order >= 1 and abs(line - order * base) <= max(step, .02 * line)
-        competing = any(db[p] >= -8 and not belongs_to_family(line)
-                        for p, line in zip(peaks, lines))
-        if len(matches) == 3 and not competing:
-            candidates.append(float(np.median(np.asarray(matches) / [1, 2, 3])))
-    return candidates
-
-
-def recurring_fundamental(envelope, rate):
-    """Require the same three-line family in two non-overlapping intervals."""
-    first, second = np.array_split(envelope, 2)
-    left = harmonic_families(first, rate)
-    right = harmonic_families(second, rate)
-    resolution = rate / len(first)
-    matches = [(a + b) / 2 for a in left for b in right
-               if abs(a-b) <= max(.55 * resolution, .025 * a)]
-    return matches[0] if len(matches) == 1 else None
-
-
-def measure_signal(samples, rate, band_low, band_high, blades=None):
-    """Welch tonals and an acoustic shaft candidate from periodic modulation."""
+def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None, *, background=False, stage=None):
+    """Welch tonal peaks plus conditional RPM evidence for the segment API."""
     x = np.asarray(samples, dtype=np.float64)
     if not np.isfinite(x).all():
         raise ValueError('WAV에 유효하지 않은 신호 값이 있습니다.')
@@ -259,7 +212,7 @@ def measure_signal(samples, rate, band_low, band_high, blades=None):
     f, psd = welch(x, rate, window='hann', nperseg=nperseg, noverlap=nperseg // 2)
     reference = float(psd.max())
     empty = dict(tonals=[], modulation_hz=None, shaft_hz=None, shaft_rpm=None,
-                 blade_count=blades, resolution_hz=float(f[1] - f[0]), band_hz=[band_low, band_high],
+                 blade_count=blades, resolution_hz=float(f[1] - f[0]), band_hz=list(band_limits), shaft_candidates=[],
                  note='변조 후보를 검출하지 못했습니다. 회전수를 추정하지 않습니다.')
     if reference <= 1e-20 or np.sqrt(np.mean(x*x)) < 1e-9:
         empty['note'] = '무음 또는 신호가 너무 약합니다.'
@@ -269,59 +222,141 @@ def measure_signal(samples, rate, band_low, band_high, blades=None):
     floor = median_filter(db, size=31, mode='nearest')
     candidates = [int(p) for p in peaks if f[p] >= 10 and db[p] - floor[p] >= 6 and db[p] >= -50]
     candidates.sort(key=lambda p: psd[p], reverse=True)
-    empty['tonals'] = [dict(hz=round(float(f[p]), 3), relative_db=round(float(db[p]), 2)) for p in candidates[:5]]
-    filtered = sosfiltfilt(butter(4, [band_low, band_high], btype='bandpass', fs=rate, output='sos'), x)
-    # Trim filter/Hilbert edges; reject near-constant envelopes such as a pure tone.
-    envelope = np.abs(hilbert(filtered))
-    trim = min(int(rate * .25), len(envelope) // 8)
-    envelope = envelope[trim:-trim] if trim else envelope
-    mean = float(envelope.mean())
-    if mean <= 1e-12 or float(envelope.std()) / mean < .02:
+    empty['tonals'] = [dict(hz=float(f[p]), relative_db=round(float(db[p]), 2)) for p in candidates[:5]]
+    if len(x) < 2 * rate:
         return empty
-    fm, pm = welch(envelope - mean, rate, window='hann',
-                   nperseg=min(len(envelope), int(rate * 4), 65536))
-    valid = np.flatnonzero((fm >= .5) & (fm <= 50))
-    if len(valid) < 3:
+    if stage:
+        stage("demon")
+    if background:
+        combined = demon.spectrum(x, rate, cfg, bounds)
+        dominant, _, _ = demon.analyze_spectrum(*combined, cfg, dominant_only=True)
+        empty["modulation_hz"] = round(dominant, 3) if dominant is not None else None
         return empty
-    pm_db = 10 * np.log10(np.maximum(pm / max(float(pm.max()), 1e-30), 1e-12))
-    peaks, props = find_peaks(pm_db, prominence=8)
-    selected = [int(p) for p in peaks if .5 <= fm[p] <= 50 and pm[p] > 10 * np.median(pm[valid])]
-    if not selected:
-        return empty
-    peak = max(selected, key=lambda p: pm[p])
-    hz = float(fm[peak])
-    empty.update(modulation_hz=round(hz, 3),
-                 note='포락선의 우세 변조 후보입니다. 블레이드 통과 주파수라는 검증이 필요합니다.')
-    shaft = None if blades else recurring_fundamental(envelope, rate)
-    if shaft is not None:
-        empty.update(shaft_hz=round(shaft, 3), shaft_rpm=round(shaft * 60, 2),
-                     shaft_method='envelope_harmonics',
-                     note='앞뒤 구간의 기본 주파수와 2·3배음이 반복된 음향 후보입니다.')
-    elif blades:
-        # Preserve the explicit, caller-supplied blade-pass mode for older API users.
-        empty.update(shaft_hz=round(hz / blades, 3), shaft_rpm=round(hz / blades * 60, 2),
-                     shaft_method='explicit_blade_pass',
-                     note=f'변조 후보를 블레이드 통과 주파수로 가정하고 {blades}개 블레이드로 나눈 조건부 추정입니다.')
-    else:
-        empty['note'] = '두 구간에서 일관된 배음 간격을 식별하지 못했습니다.'
+    window = demon.analyze_window(x, rate, cfg, bounds)
+    dominant = window[0]
+    empty["modulation_hz"] = round(dominant, 3) if dominant is not None else None
+    candidates, accepted = demon.rank_windows([window], cfg)
+    empty["shaft_candidates"] = candidates
+    if blades and dominant is not None:
+        empty.update(shaft_hz=dominant/blades, shaft_rpm=round(60*dominant/blades, 2),
+                     shaft_method="explicit_blade_pass",
+                     note="우세 변조가 날개 통과음이라는 가정으로 환산했습니다.")
+    elif accepted:
+        empty.update(shaft_hz=accepted[0]["hz"], shaft_rpm=accepted[0]["rpm"],
+                     shaft_method="multiband_harmonics",
+                     note="기본 반복을 축 1회전으로 가정한 음향 후보입니다.")
+    elif dominant is not None:
+        empty["note"] = "변조 검출 · 축 RPM 근거 부족"
     return empty
 
 
+def clip_analysis(source, cfg, bounds, background, blades, *, stage=None):
+    rate = source.samplerate
+    if source.frames < 2:
+        raise ValueError('분석할 음향 샘플이 부족합니다.')
+
+    windows = demon.window_ranges(source.frames, rate, cfg)
+    def mono_blocks():
+        for first, last in windows:
+            source.seek(first)
+            samples = source.read(last - first, dtype="float64", always_2d=True).mean(axis=1)
+            if len(samples) != last - first:
+                raise ValueError('WAV 파일 길이가 올바르지 않습니다.')
+            yield samples
+
+    candidates, shaft_groups, reference = [], [], None
+    hz = None
+    modulated_segments = 0
+    method = "dominant_modulation"
+    if not background:
+        if stage:
+            stage("demon")
+        if blades is None:
+            hz, modulated_segments, measurements = demon.analyze_clip_modulation(
+                mono_blocks(), rate, cfg, bounds
+            )
+            ranges = [(start / rate, end / rate) for start, end in windows]
+            _, shaft_groups, _ = demon.clip_shaft_evidence(measurements, ranges, cfg)
+            if shaft_groups:
+                method = "multiband_harmonics"
+            elif hz is not None:
+                shaft_groups = [dict(hz=round(hz, 3), rpm=round(hz * 60, 2),
+                                     assumption="one strongest acoustic modulation period equals one shaft revolution")]
+        else:
+            method = "explicit_blade_pass"
+            measurements = [demon.analyze_window(samples, rate, cfg, bounds) for samples in mono_blocks()]
+            ranges = [(first / rate, last / rate) for first, last in windows]
+            centers = [(first + last) / 2 for first, last in ranges]
+            ranked, accepted = demon.rank_windows(measurements, cfg, centers, limit=12)
+            candidates, _, reference = demon.clip_shaft_evidence(measurements, ranges, cfg, ranked=ranked)
+            shaft_groups = demon.blade_pass_rpm(measurements, blades, cfg, centers=centers, accepted=accepted)
+            modulated_segments = sum(w[0] is not None for w in measurements)
+
+    if stage:
+        stage("lofar")
+    tonal_windows = demon.window_ranges(source.frames, rate, {"window_seconds": 20, "overlap": 0})
+    return {
+        "scope": "clip", "start": 0, "end": source.frames / rate,
+        "tonal_segments": len(tonal_windows), "tonal_segment_seconds": 20,
+        "segments": len(windows), "segment_seconds": cfg["window_seconds"], "background": background,
+        "shaft_candidates": candidates, "shaft_method": method, "rpm_reference": reference,
+        "modulated_segments": modulated_segments, "modulation_hz": hz,
+        "tonals": representative_tonal(source, tonal_windows), "tonal_band_hz": TONAL_BAND_HZ,
+        "shafts": shaft_groups,
+    }
+
+
+def is_background_recording(path):
+    relative = path.relative_to(audio_root()).as_posix()
+    for record in catalog()["items"]:
+        if record["path"] == relative:
+            return record["class"].strip().casefold() == "background"
+    return path.parent.name.casefold() == "background"
+
+
+def analysis_stage(value):
+    g.analysis_stage = value
+    if value not in g.analysis_methods:
+        g.analysis_methods.append(value)
+
+
 @explorer_bp.get('/analysis')
+@logged("metrics", None)
 def analysis():
     path = resolve_recording(request.args.get('path', ''))
+    scope = request.args.get('scope', 'segment')
+    if scope not in ('segment', 'clip'):
+        raise ValueError('지원하지 않는 분석 범위입니다.')
     start, seconds = number('start', 0, 0, 1e9), number('seconds', 10, 2, 30)
     blade_value = request.args.get('blades', '').strip()
     blades = number('blades', 1, 1, 20) if blade_value else None
     if blades is not None and not blades.is_integer():
         raise ValueError('블레이드 수는 정수여야 합니다.')
     blades = int(blades) if blades else None
+    background = is_background_recording(path)
+    g.analysis_stage = "configuration"
+    cfg = demon.read_settings()
+    g.analysis_stage = "wav_open"
     with sf.SoundFile(path) as source:
         rate = source.samplerate
-        low = number('band_low', 200, 1, 1000000)
-        high = number('band_high', min(3000, rate * .45), 1, 1000000)
-        if not low < high < rate / 2:
-            raise ValueError(f'복조 대역은 0 < 하한 < 상한 < {rate / 2:g} Hz여야 합니다.')
+        low = number('band_low', cfg['carrier_bands_hz'][0][0], 0, rate / 2)
+        high = number('band_high', min(rate / 2, cfg['carrier_bands_hz'][-1][1]), 0, rate / 2)
+        if low >= high:
+            raise ValueError(f'복조 대역은 0 ≤ 하한 < 상한 ≤ {rate / 2:g} Hz여야 합니다.')
+        bounds = (low, high) if 'band_low' in request.args or 'band_high' in request.args else None
+        bands = [bounds] if bounds else cfg["carrier_bands_hz"]
+        g.analysis_params.update(original_rate_hz=rate, channel_mix="mean", blades=blades,
+            demon=cfg, requested_band_hz=bounds, effective_bands_hz=[[a, min(b, rate/2)] for a,b in bands if a < rate/2])
+        if scope == 'clip':
+            g.analysis_methods = []
+            g.analysis_params.update(tonal_band_hz=TONAL_BAND_HZ, tonal_segment_seconds=20,
+                                     lofar=MODE_PARAMETERS["lofar"], tonal_min_peak_db=tonal_settings.MIN_PEAK_DB,
+                                     tonal_min_standard_score=tonal_settings.MIN_STANDARD_SCORE,
+                                     tonal_min_temporal_support=tonal_settings.MIN_TEMPORAL_SUPPORT)
+            result = clip_analysis(source, cfg, bounds, background, blades, stage=analysis_stage)
+            g.analysis_params.update(windows=result["segments"], tonal_windows=result["tonal_segments"])
+            g.analysis_result = result
+            return jsonify(result)
         frame = int(start * rate)
         if frame >= source.frames:
             raise ValueError('분석 시작 시간이 녹음 길이를 벗어났습니다.')
@@ -332,9 +367,32 @@ def analysis():
             raise ValueError('분석 데이터가 너무 큽니다. 구간 길이를 줄이세요.')
         source.seek(frame)
         x = source.read(frames, dtype='float64', always_2d=True).mean(axis=1)
-    result = measure_signal(x, rate, low, high, blades)
-    if path.parent.name.lower() == 'background':
-        result.update(shaft_hz=None, shaft_rpm=None, shaft_method=None, note='배경 녹음')
-    result.update(start=frame / rate, end=(frame + frames) / rate, method='Welch PSD / bandpass + Hilbert envelope + Welch',
+    nperseg = min(frames, int(rate * 4), 65536)
+    g.analysis_params.update(start_sec=frame/rate, end_sec=(frame+frames)/rate, nperseg=nperseg, noverlap=nperseg//2)
+    g.analysis_methods = ["welch"]
+    g.analysis_params.update(welch_window="hann", tonal_min_hz=10, peak_prominence_db=8,
+                             floor_width_bins=31, min_excess_db=6, min_relative_db=-50)
+    result = measure_signal(x, rate, bounds, (low, high), cfg, blades, background=background, stage=analysis_stage)
+    for tonal in result['tonals']:
+        tonal['hz'] = round(tonal['hz'], 3)
+    if result['shaft_hz'] is not None:
+        result['shaft_hz'] = round(result['shaft_hz'], 3)
+    if background:
+        result.update(shaft_hz=None, shaft_rpm=None, shaft_method=None, shaft_candidates=[], note='배경 녹음')
+    result.update(start=frame / rate, end=(frame + frames) / rate, method='Welch PSD / Hilbert envelope + periodogram',
                   channel_mix='mean')
+    g.analysis_result = dict(result, background=background)
     return jsonify(result)
+
+
+@explorer_bp.get('/spectrogram')
+@logged("spectrogram", None)
+def spectrogram():
+    mode = request.args.get('mode', '').lower()
+    if mode not in MODES:
+        raise ValueError('지원하지 않는 시각화 모드입니다.')
+    path = resolve_recording(request.args.get('path', ''))
+    g.analysis_methods = [mode]
+    g.analysis_stage = "wav_open"
+    return jsonify(recording_spectrogram(path, mode, g.analysis_params, stage=analysis_stage))
+

@@ -76,15 +76,20 @@ def main():
         t0 = time.perf_counter()
         base = {"recording_id": r.recording_id, "file": r.path,
                 "label": r.unified_label, "split": r.split}
+        info = dict(base, orig_sr=None, target_sr=None, requested_target_sr=target_sr, n_segments=None)
+        stage = "load"
         try:
             audio, orig_sr = load_wav(r.path, vessel_root=wav_root / "vessel",
                                       background_root=wav_root / "background")
+            info["orig_sr"] = orig_sr
+            stage = "resample"
             orig_duration = len(audio) / orig_sr
             audio, sr = resample_audio(audio, orig_sr, target_rate=target_sr)
+            info["target_sr"] = sr
+            stage = "segment"
             starts = segment_starts(len(audio), sr, seg_cfg["length_sec"], seg_cfg["hop_sec"])
 
-            info = {**base, "orig_sr": orig_sr, "target_sr": sr,
-                    "wav_duration_sec": round(orig_duration, 3)}
+            info.update(n_segments=len(starts), wav_duration_sec=round(orig_duration, 3))
             cat_dur = getattr(r, "duration_sec", "")
             if cat_dur not in ("", None):
                 info["catalog_duration_sec"] = float(cat_dur)
@@ -93,12 +98,14 @@ def main():
             if not starts:
                 n_skip += 1
                 logger.log("recording", **info, status="skipped", reason="shorter_than_segment",
-                           n_segments=0, elapsed_sec=round(time.perf_counter() - t0, 3))
+                           elapsed_sec=round(time.perf_counter() - t0, 3))
                 continue
 
+            stage = "feature"
             feats = np.stack([logmel(audio[s:s + seg_len], sr, **mel_cfg) for s in starts])
             feats = feats[:, None].astype(store_dtype)  # (n_seg, 1, n_mels, frames)
             feat_file = f"recordings/{safe_name(r.recording_id)}.npy"
+            stage = "write"
             np.save(out_dir / feat_file, feats)
 
             rows.extend({"recording_id": r.recording_id, "seg_idx": k,
@@ -106,12 +113,12 @@ def main():
                          "label": r.unified_label, "feature_file": feat_file}
                         for k, s in enumerate(starts))
             n_ok += 1
-            logger.log("recording", **info, status="ok", n_segments=len(starts),
+            logger.log("recording", **info, status="ok",
                        feature_shape=list(feats.shape), feature_file=feat_file,
                        elapsed_sec=round(time.perf_counter() - t0, 3))
         except Exception as e:
             n_err += 1
-            logger.log("recording", **base, status="error", error=repr(e),
+            logger.log("recording", **info, failed_stage=stage, status="error", error=repr(e),
                        elapsed_sec=round(time.perf_counter() - t0, 3))
         if i % 20 == 0 or i == len(catalog):
             print(f"[{i}/{len(catalog)}] ok={n_ok} skipped={n_skip} error={n_err}", flush=True)
