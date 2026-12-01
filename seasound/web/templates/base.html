@@ -11,7 +11,7 @@
 <aside class="sidebar">
   <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><strong>SeaSound Lab</strong><small>수중 음향 분석 시스템</small></span></a>
   <p class="nav-label">MODULES</p><nav aria-label="주요 화면">
-  {% for key, name, sub, icon in [('explorer','Explorer','음향 분석','≋'),('classifier','Classifier','AI 선종 분류','◇'),('traffic','Traffic Map','AIS 항적','⌖'),('simulator','Simulator','가상 청음기','◎')] %}
+  {% for key, name, sub, icon in [('explorer','Explorer','음향 분석','≋'),('classifier','Classifier','AI 선종 분류','◇'),('traffic','Traffic Map','AIS 항적','⌖'),('simulator','Simulator','가상 청음기','◎'),('lab.robustness','Robustness Lab','환경 변화 실험','≈')] %}
   <a href="{{ url_for(key) }}" class="nav-item {{ 'active' if page == key else '' }}" {% if page == key %}aria-current="page"{% endif %}><span aria-hidden="true">{{ icon }}</span>{{ name }} <small>{{ sub }}</small></a>
   {% endfor %}</nav><div class="side-foot">Project 2+3 · 개발 중</div>
 </aside>
