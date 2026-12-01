@@ -440,7 +440,7 @@
         .filter((x) => x.n > 0);
       const acc = res.filter(([a, b]) => a === b).length / res.length;
       const mf1 = f1s.reduce((s, x) => s + x.f1, 0) / f1s.length;
-      $("clf-summary").Get-Content web\templates\classifier.html -Encoding utf8 -TotalCount 3nerHTML =
+      $("clf-summary").innerHTML =
         `<h3>${res.length}개 녹음: 정확도 ${pct(acc)} · macro F1 ${mf1.toFixed(3)}</h3>
       <small>${f1s.map((x) => `${x.c} F1 ${x.f1.toFixed(3)} (n=${x.n})`).join(" · ")}</small>
       <table class="cm"><tr><td>정답＼예측</td>${cls.map((c) => `<td>${c}</td>`).join("")}</tr>
