@@ -8,6 +8,7 @@ from scipy.signal import stft
 
 from data_io.preprocess import resample_audio
 from dsp import demon
+from dsp.stft import compute_stft
 
 
 BLOCK_SECONDS = 20
@@ -65,10 +66,23 @@ MODES = {
 }
 
 
-def recording_spectrogram(path, mode, parameters=None, *, stage=None):
-    transform, hop, axis = MODES[mode]
+def stft_chunk(samples, rate, cfg):
+    samples, rate = resample_audio(samples, rate, cfg["sample_rate"])
+    options = cfg["stft"]
+    f, t, power = compute_stft(samples, rate, options["n_fft"], options["hop_length"])
+    return f, t, power_db(power)
+
+
+def spectrogram_levels(path, mode, parameters=None, *, stage=None, demon_cfg=None, stft_cfg=None):
+    """Return the display bins and their unnormalized dB levels."""
+    if mode == "stft":
+        transform = partial(stft_chunk, cfg=stft_cfg)
+        hop = stft_cfg["stft"]["hop_length"] / stft_cfg["sample_rate"]
+        axis = "frequency_hz"
+    else:
+        transform, hop, axis = MODES[mode]
     if mode == "demon":
-        cfg = demon.read_settings()
+        cfg = demon.read_settings() if demon_cfg is None else demon_cfg
         transform = partial(transform, cfg=cfg)
     with sf.SoundFile(path) as source:
         rate = source.samplerate
@@ -87,7 +101,7 @@ def recording_spectrogram(path, mode, parameters=None, *, stage=None):
             if mode == "demon":
                 parameters.update(cfg, windows=len(windows), effective_bands_hz=[
                     [lo, min(hi, rate / 2)] for lo, hi in cfg["carrier_bands_hz"] if lo < rate / 2])
-            else:
+            elif mode in MODE_PARAMETERS:
                 parameters.update(MODE_PARAMETERS[mode])
         time_sum = np.zeros(width)
         time_count = np.zeros(width, dtype=int)
@@ -124,10 +138,14 @@ def recording_spectrogram(path, mode, parameters=None, *, stage=None):
     populated = time_count > 0
     if not populated.any():
         raise ValueError("스펙트로그램을 계산할 수 있는 구간이 없습니다.")
-    output = output[:, populated]
+    times = time_sum[populated] / time_count[populated]
+    return duration, axis, frequencies, times, output[:, populated]
+
+
+def recording_spectrogram(path, mode, parameters=None, *, stage=None):
+    duration, axis, frequencies, times, output = spectrogram_levels(path, mode, parameters, stage=stage)
     peak = float(output.max())
     db = np.clip(output - peak, -120, 0) if peak > -299.99 else np.full_like(output, -120)
-    times = time_sum[populated] / time_count[populated]
     return {
         "mode": mode, "duration": duration, "axis": axis,
         "frequencies": frequencies.round(6).tolist(), "times": times.round(6).tolist(),

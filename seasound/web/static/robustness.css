@@ -1,0 +1,11 @@
+.robust-experiment { margin-top: 24px; }
+.robust-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.robust-audio, .robust-graphs { padding: 14px; }
+.robust-audio { min-width: 0; overflow-wrap: anywhere; }
+.robust-audio h3, .robust-graphs h3 { margin-top: 0; }
+.robust-audio audio { width: 100%; margin-top: 8px; }
+.robust-graphs { margin-top: 14px; }
+.robust-graphs p { color: #52696a; font-size: 13px; }
+.robust-graphs figure { margin: 0; min-width: 0; }
+.robust-graphs img { display: block; width: 100%; height: clamp(100px, 20vw, 210px); background: #0f1946; color: white; }
+.robust-graphs figcaption { margin-bottom: 6px; font-size: 13px; font-weight: 600; }

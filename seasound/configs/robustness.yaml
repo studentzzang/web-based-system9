@@ -3,6 +3,6 @@ max_distance_m: 5000
 frequency_hz: 1000
 snr_db: [20, 10, 0]
 seed: 42
-# 혼합 샘플 폴더에서 E 클래스의 빗소리만 선택한다.
-noise_root: data/no_use_file/samples(ShipsEar)
+# 배경 소음 폴더에서 ShipsEar E 클래스의 빗소리를 선택한다.
+noise_root: data/background_wav
 noise_pattern: 82__27_09_13_H3_lluvia.wav

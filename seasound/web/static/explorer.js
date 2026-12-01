@@ -200,7 +200,7 @@ class RecordingPanel {
   showShaftResult(result) {
     const shaft = this.get('shaft');
     if (result.background) {
-      shaft.textContent = '해당 없음';
+      shaft.textContent = '축 회전수 없음';
       return;
     }
 

@@ -339,23 +339,36 @@
 
     async function predictRow(i, brief) {
       const r = rows[i];
-      $("clf-p" + i).textContent = "...";
+      const prediction = $("clf-p" + i);
+      const confidence = $("clf-c" + i);
+      const match = $("clf-m" + i);
+      prediction.textContent = "판정 중…";
+      confidence.textContent = "";
+      match.textContent = "";
       const t0 = performance.now();
-      const res = await fetch("/api/classifier/predict_recording", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: r.path, brief }),
-      });
-      const j = await res.json();
-      const rtt = (performance.now() - t0).toFixed(0);
-      if (!res.ok) {
-        $("clf-p" + i).textContent = "오류";
-        $("clf-list-info").textContent = "판정 오류: " + j.error;
+      let j;
+      try {
+        const res = await fetch("/api/classifier/predict_recording", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: r.path, brief }),
+        });
+        j = await res.json().catch(() => null);
+        if (!res.ok || !j) {
+          throw new Error(j?.error || `서버 응답 오류 (HTTP ${res.status})`);
+        }
+      } catch (error) {
+        if (prediction.isConnected) {
+          prediction.textContent = error.message;
+          $("clf-list-info").textContent = `${r.name} 판정 실패 — ${error.message}`;
+        }
         return null;
       }
-      $("clf-p" + i).textContent = j.label;
-      $("clf-c" + i).textContent = pct(j.confidence);
-      $("clf-m" + i).innerHTML =
+      if (!prediction.isConnected) return null;
+      const rtt = (performance.now() - t0).toFixed(0);
+      prediction.textContent = j.label;
+      confidence.textContent = pct(j.confidence);
+      match.innerHTML =
         j.correct === true
           ? '<span class="ok">O</span>'
           : j.correct === false
