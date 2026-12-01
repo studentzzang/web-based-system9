@@ -7,6 +7,7 @@ from web.stft_api import stft_bp
 from web.explorer_api import explorer_bp
 from web.traffic_api import traffic_bp
 from web.simulator_api import simulator_bp
+from web.robustness_api import bp as robustness_bp
 from web.classifier_api import classifier_bp 
 
 app = Flask(__name__)
@@ -20,6 +21,7 @@ app.config.update(
     SIMULATOR_RUNS_ROOT=os.environ.get('SEASOUND_SIMULATOR_RUNS_ROOT', str(Path(__file__).resolve().parents[1] / 'runs')),
     AUDIO_PLAYBACK_CACHE=str(Path(app.instance_path) / 'playback'),
 )
+app.register_blueprint(robustness_bp)
 app.register_blueprint(explorer_bp)
 app.register_blueprint(traffic_bp)
 app.register_blueprint(simulator_bp)

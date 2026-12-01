@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<p>원본 녹음의 레벨을 {{ cfg.reference_distance_m }} m 기준으로 가정합니다. 거리를 늘리면 선박음만 추가로 감쇠합니다.</p>
+<form method="post" class="panel control-panel">
+<label>선박 녹음<select name="path" required>{% for r in recordings %}<option value="{{ r.path }}">{{ r.path }} · {{ r['class'] }}</option>{% endfor %}</select></label>
+<label>거리 (m)<input type="number" name="distance" min="{{ cfg.reference_distance_m }}" max="{{ cfg.max_distance_m }}" value="{{ cfg.reference_distance_m }}" required></label>
+<button {% if noise_dir or not recordings %}disabled{% endif %}>원본과 SNR {{ cfg.snr_db|join(' / ') }} dB 비교</button>
+{% if noise_dir %}<p>ShipsEar E 클래스의 배경 WAV를 준비하세요. 설정 경로는 <code>{{ noise_dir }}</code>입니다.</p>{% endif %}
+{% for msg in notices %}<p>{{ msg }}</p>{% endfor %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+</form>
+{% if history %}
+<form method="get" class="panel control-panel"><label>저장된 실험<select name="run">{% for id in history %}<option {% if request.args.run==id %}selected{% endif %}>{{ id }}</option>{% endfor %}</select></label>
+<label>비교 실험<select name="compare"><option value="">선택 안 함</option>{% for id in history %}<option {% if request.args.compare==id %}selected{% endif %}>{{ id }}</option>{% endfor %}</select></label><button>결과 보기</button></form>
+{% endif %}
+{% for run in results %}
+<h2>{{ run.recording }} · {{ run.distance_m }} m</h2>
+<p>실험 {{ run.run_id }} · 추가 감쇠 {{ '%.2f'|format(run.loss_db) }} dB · 잡음 {{ run.noise_file }}</p>
+<p>LOFAR 그래프는 왼쪽부터 0–{{ '%.1f'|format(run.duration_sec) }}초, 아래부터 0–500 Hz입니다. 네 조건에 같은 색 범위(−80~0 dB)를 적용합니다.</p>
+<div class="home-grid">{% for row in run.conditions %}
+<article class="panel"><h3>{% if row.index==0 %}원본{% else %}기준 SNR {{ row.target_snr_db }} dB{% endif %}</h3>
+<img style="width:100%;height:160px" alt="시간별 LOFAR 스펙트로그램" src="{{ url_for('lab.asset',key=run.run_id,index=row.index,ext='png') }}">
+<audio controls preload="none" src="{{ url_for('lab.asset',key=run.run_id,index=row.index,ext='wav') }}"></audio>
+{% if row.actual_snr_db is not none %}<p>실제 SNR {{ '%.2f'|format(row.actual_snr_db) }} dB</p>{% endif %}
+<p>원본 토널 재검출 {% if row.eligible %}{{ row.tonal_group_hz|join('–') }} Hz · {{ row.redetected }}/{{ row.eligible }}구간 ({{ '%.1f'|format(100*row.tonal_rate) }}%){% else %}원본 토널 미검출{% endif %}</p>
+<p>DEMON 변조 {% if row.modulation_hz is not none %}{{ '%.2f'|format(row.modulation_hz) }} Hz{% else %}미검출{% endif %}{% if row.difference_hz is not none %} · 원본 대비 차이 {{ '%.2f'|format(row.difference_hz) }} Hz{% endif %}</p>
+<p>AI 분류 {{ row.classifier.label or '사용 불가' }}</p>
+{% if row.classifier.error %}<small>{{ row.classifier.error }}</small>{% else %}
+{% for label,p in row.classifier.probabilities.items() %}<span>{{ label }} {{ '%.1f'|format(100*p) }}% </span>{% endfor %}{% endif %}
+</article>{% endfor %}</div>{% endfor %}
+{% endblock %}

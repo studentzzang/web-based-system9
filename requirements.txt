@@ -8,6 +8,9 @@ librosa==0.11.0; python_version < "3.13"
 librosa==1.0.0; python_version >= "3.13"
 soundfile==0.14.0
 PyYAML==6.0.3
+Pillow
+torch
+torchvision
 
 # Provides the hf command for the dataset download in README.md.
 huggingface_hub==2.4.0
