@@ -14,9 +14,10 @@ from data_io.preprocess import resample_audio
 from dsp.stft import compute_stft
 
 
+from data_io.loader import WAV_ROOT
+
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "configs/analysis.yaml"
-WAV_ROOT = ROOT / "data/vtuad_wav"
 CACHE_ROOT = ROOT / "analysis_cache"
 
 

@@ -9,9 +9,9 @@ import soundfile as sf
 root = Path(__file__).resolve().parent.parent
 
 # 실제 WAV 파일이 저장된 폴더   
-vessel_root = root / "data/vtuad_wav/vessel"
-background_root = root / "data/vtuad_wav/background"
-
+WAV_ROOT = root / "data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000"
+vessel_root = WAV_ROOT / "vessel"
+background_root = WAV_ROOT / "background"
 
 def load_wav(
     path: str,
