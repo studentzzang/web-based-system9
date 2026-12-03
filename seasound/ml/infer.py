@@ -19,6 +19,7 @@ import torch
 
 from data_io.preprocess import resample_audio
 from dsp.mel import logmel, segment_starts
+from ml.gradcam import grad_cam, render_overlay
 from ml.model import build_resnet18
 
 
@@ -46,7 +47,7 @@ class AudioClassifier:
                      "n_fft": self.mel_cfg.get("n_fft"), "fmax": self.mel_cfg.get("fmax"),
                      "ref": self.mel_cfg.get("ref"), "device": self.device.type}
 
-    def _features(self, audio, sr, min_duration_sec):
+    def _features(self, audio, sr, min_duration_sec, max_segments=None):
         if audio.ndim == 2:                       # 다채널 -> mono
             audio = audio.mean(axis=1)
         audio = np.ascontiguousarray(audio, dtype=np.float32)
@@ -60,16 +61,20 @@ class AudioClassifier:
             audio = np.pad(audio, (0, seg_len - len(audio)))
             padded = True
         starts = segment_starts(len(audio), sr, self.seg_len_sec, self.seg_hop_sec)
+        n_total = len(starts)
+        if max_segments and n_total > max_segments:   # 긴 녹음: 고르게 뽑은 max_segments 개만 판정 (속도용)
+            idx = np.unique(np.linspace(0, n_total - 1, int(max_segments)).round().astype(int))
+            starts = [starts[i] for i in idx]
         feats = np.stack([logmel(audio[s:s + seg_len], sr, **self.mel_cfg) for s in starts])
         # 학습 때와 같게 float16 저장값을 거친 뒤 정규화
         feats = feats.astype(np.float16).astype(np.float32)
         feats = (feats - self.mean) / self.std
-        return feats[:, None], starts, sr, duration, padded
+        return feats[:, None], starts, sr, duration, padded, n_total
 
     @torch.no_grad()
-    def predict(self, audio, sr, min_duration_sec=1.0, batch_size=64):
+    def predict(self, audio, sr, min_duration_sec=1.0, batch_size=64, max_segments=None):
         t0 = time.perf_counter()
-        feats, starts, sr16, duration, padded = self._features(audio, sr, min_duration_sec)
+        feats, starts, sr16, duration, padded, n_total = self._features(audio, sr, min_duration_sec, max_segments)
         probs = []
         for i in range(0, len(feats), batch_size):
             x = torch.from_numpy(feats[i:i + batch_size]).to(self.device)
@@ -82,6 +87,7 @@ class AudioClassifier:
             "confidence": round(float(rec_probs[k]), 4),
             "probabilities": {c: round(float(p), 4) for c, p in zip(self.class_names, rec_probs)},
             "n_segments": len(starts),
+            "n_segments_total": n_total,
             "duration_sec": round(duration, 3),
             "padded": padded,
             "segments": [{"start_sec": round(s / sr16, 2),
@@ -91,9 +97,33 @@ class AudioClassifier:
             "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1),
         }
 
-    def predict_bytes(self, data, min_duration_sec=1.0):
+    def explain(self, audio, sr, start_sec, label, out_path):
+        """start_sec 부터 5초 구간에 대해 label 클래스의 Grad-CAM 을 계산해 PNG 로 저장."""
+        if audio.ndim == 2:
+            audio = audio.mean(axis=1)
+        audio, sr = resample_audio(np.ascontiguousarray(audio, dtype=np.float32), int(sr),
+                                   target_rate=self.target_sr)
+        seg_len = round(self.seg_len_sec * sr)
+        s = int(round(float(start_sec) * sr))
+        seg = audio[s:s + seg_len]
+        if len(seg) < seg_len:
+            seg = np.pad(seg, (0, seg_len - len(seg)))
+        spec = logmel(seg, sr, **self.mel_cfg).astype(np.float16).astype(np.float32)
+        x = torch.from_numpy(((spec - self.mean) / self.std)[None, None]).to(self.device)
+        cam, prob = grad_cam(self.model, x, self.class_names.index(label))
+        render_overlay(spec, cam, out_path, self.mel_cfg.get("fmin", 0.0), self.mel_cfg.get("fmax", sr / 2))
+        # 주파수(mel) 방향으로 기여가 가장 큰 대역 -> 대략적인 Hz (요약 표시용)
+        import librosa
+        mel_hz = librosa.mel_frequencies(n_mels=spec.shape[0], fmin=self.mel_cfg.get("fmin", 0.0),
+                                         fmax=self.mel_cfg.get("fmax", sr / 2))
+        band = cam.mean(axis=1)
+        top = mel_hz[int(band.argmax())]
+        return {"start_sec": round(float(start_sec), 2), "end_sec": round(float(start_sec) + self.seg_len_sec, 2),
+                "label": label, "prob": round(prob, 4), "peak_band_hz": round(float(top), 1)}
+
+    def predict_bytes(self, data, min_duration_sec=1.0, max_segments=None):
         audio, sr = sf.read(io.BytesIO(data), dtype="float32", always_2d=False)
-        return self.predict(audio, sr, min_duration_sec)
+        return self.predict(audio, sr, min_duration_sec, max_segments=max_segments)
 
 
 def main():

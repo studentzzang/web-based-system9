@@ -177,9 +177,13 @@
     align-items: center;
     justify-content: center;
     text-align: center;
+    width: 100%;
+    height: 100%;
     padding: 8px;
-    color: #777;
-    font-size: 13px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   }
 </style>
 <script>
@@ -210,8 +214,12 @@
     const note = (el, msg) => {
       if (el) el.innerHTML = `<div class="clf-note">${msg}</div>`;
     };
-    note(camChart, "Grad-CAM은 다음 단계에서 연결됩니다");
-    note(camEvidence, "Grad-CAM은 다음 단계에서 연결됩니다");
+    note(camChart, "녹음을 판정하면 Grad-CAM 히트맵이 표시됩니다");
+    note(camEvidence, "녹음을 판정하면 Grad-CAM 히트맵이 표시됩니다");
+    const img = (el, g) => {
+      if (el) el.innerHTML = `<img src="${g.url}" alt="Grad-CAM ${g.label} ${g.start_sec}–${g.end_sec}초"
+        style="width:100%;height:100%;object-fit:fill;display:block;border-radius:inherit">`;
+    };
     note(
       lofarChart,
       "서버 녹음을 판정하면 같은 5초 구간의 토널 주파수를 표시합니다",
@@ -240,7 +248,7 @@
         ? ` · 정답 ${j.true_label} ${j.correct === true ? "✓" : j.correct === false ? "✗" : ""}`
         : "";
       if (desc)
-        desc.textContent = `${j.n_segments}개 구간 확률의 평균${j.padded ? " · 5초 미만 0 채움" : ""}${truth} · ${j.response_ms}ms`;
+        desc.textContent = `${j.n_segments}개 구간 확률의 평균${j.n_segments_total > j.n_segments ? ` (전체 ${j.n_segments_total}개 중 고르게 선택)` : ""}${j.padded ? " · 5초 미만 0 채움" : ""}${truth} · ${j.cached_result ? "저장된 결과" : j.response_ms + "ms"}`;
       probs.innerHTML = Object.entries(j.probabilities)
         .sort((a, b) => b[1] - a[1])
         .map(
@@ -259,10 +267,17 @@
         camAxis[0].textContent = from + "초";
         camAxis[1].textContent = to + "초";
       }
-      note(
-        camChart,
-        `모델이 ${j.label}로 가장 확신한 구간 (${pct(best.probabilities[j.label])})<br>Grad-CAM은 다음 단계에서 연결됩니다`,
-      );
+      if (j.gradcam) {
+        // Grad-CAM: 가장 확신한 5초 구간의 스펙트로그램 위 히트맵
+        img(camChart, j.gradcam);
+        img(camEvidence, j.gradcam);
+        if (camTag) camTag.textContent = `${j.gradcam.start_sec}–${j.gradcam.end_sec}초 구간 · ${j.label}`;
+        if (evTag) evTag.textContent = `같은 녹음 · ${j.gradcam.start_sec}–${j.gradcam.end_sec}초 · 강조 대역 ≈ ${Math.round(j.gradcam.peak_band_hz)} Hz`;
+      } else {
+        const msg = j.gradcam_error ? "Grad-CAM 오류: " + j.gradcam_error : "Grad-CAM 없음";
+        note(camChart, msg);
+        note(camEvidence, msg);
+      }
       return best;
     }
 
@@ -331,49 +346,41 @@
       $("clf-rows").innerHTML = rows
         .map(
           (r, i) => `<tr data-i="${i}"><td>${r.name}</td><td>${r.split}</td>
-      <td>${r.duration ? r.duration.toFixed(0) + "s" : ""}</td><td>${r.label}</td><td id="clf-p${i}"></td>
-      <td id="clf-c${i}"></td><td id="clf-m${i}"></td><td><button type="button" data-play="${i}">재생</button></td></tr>`,
+      <td>${r.duration ? r.duration.toFixed(0) + "s" : ""}</td><td>${r.label}</td><td id="clf-p${i}">${r.pred ? r.pred.label : ""}</td>
+      <td id="clf-c${i}">${r.pred ? pct(r.pred.confidence) : ""}</td><td id="clf-m${i}">${mark(r.pred && r.pred.correct)}</td><td><button type="button" data-play="${i}">재생</button></td></tr>`,
         )
         .join("");
+      // 이미 전부 판정된 목록이면 요약을 바로 표시
+      const done = rows.filter((r) => r.pred && r.pred.correct !== null);
+      if (rows.length && done.length === rows.length)
+        summarize(done.map((r) => [r.label, r.pred.label]));
+      else if (done.length)
+        $("clf-list-info").textContent += ` · 저장된 판정 ${done.length}/${rows.length}개`;
     }
+
+    const mark = (c) =>
+      c === true ? '<span class="ok">O</span>' : c === false ? '<span class="ng">X</span>' : "";
 
     async function predictRow(i, brief) {
       const r = rows[i];
-      const prediction = $("clf-p" + i);
-      const confidence = $("clf-c" + i);
-      const match = $("clf-m" + i);
-      prediction.textContent = "판정 중…";
-      confidence.textContent = "";
-      match.textContent = "";
+      $("clf-p" + i).textContent = "...";
       const t0 = performance.now();
-      let j;
-      try {
-        const res = await fetch("/api/classifier/predict_recording", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: r.path, brief }),
-        });
-        j = await res.json().catch(() => null);
-        if (!res.ok || !j) {
-          throw new Error(j?.error || `서버 응답 오류 (HTTP ${res.status})`);
-        }
-      } catch (error) {
-        if (prediction.isConnected) {
-          prediction.textContent = error.message;
-          $("clf-list-info").textContent = `${r.name} 판정 실패 — ${error.message}`;
-        }
+      const res = await fetch("/api/classifier/predict_recording", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: r.path, brief }),
+      });
+      const j = await res.json();
+      const rtt = (performance.now() - t0).toFixed(0);
+      if (!res.ok) {
+        $("clf-p" + i).textContent = "오류";
+        $("clf-list-info").textContent = "판정 오류: " + j.error;
         return null;
       }
-      if (!prediction.isConnected) return null;
-      const rtt = (performance.now() - t0).toFixed(0);
-      prediction.textContent = j.label;
-      confidence.textContent = pct(j.confidence);
-      match.innerHTML =
-        j.correct === true
-          ? '<span class="ok">O</span>'
-          : j.correct === false
-            ? '<span class="ng">X</span>'
-            : "";
+      $("clf-p" + i).textContent = j.label;
+      $("clf-c" + i).textContent = pct(j.confidence);
+      $("clf-m" + i).innerHTML = mark(j.correct);
+      rows[i].pred = { label: j.label, confidence: j.confidence, correct: j.correct };
       if (!brief) {
         root.scrollIntoView({ behavior: "smooth" });
         const best = show(j, rtt, r.name);
@@ -383,8 +390,6 @@
     }
 
     async function tonals(path, start) {
-      if (evTag)
-        evTag.textContent = `같은 녹음 · ${start}–${+(start + 5).toFixed(2)}초`;
       note(lofarChart, "분석 중...");
       const r = await fetch(
         "/api/recordings/analysis?" +
@@ -422,22 +427,11 @@
       if (e.key === "Enter") loadList();
     };
 
-    $("clf-all").onclick = async () => {
-      if (!rows.length) return;
-      const btn = $("clf-all");
-      btn.disabled = true;
-      const res = [];
-      for (let i = 0; i < rows.length; i++) {
-        btn.textContent = `판정 중 ${i + 1}/${rows.length}`;
-        const j = await predictRow(i, true);
-        if (j && j.correct !== null) res.push([j.true_label, j.label]);
-      }
-      btn.textContent = "목록 전체 판정";
-      btn.disabled = false;
+
+    function summarize(res) {
       if (!res.length) return;
-      const cls = classes.filter((c) =>
-        res.some(([t, p]) => t === c || p === c),
-      );
+      const base = classes.length ? classes : [...new Set(res.flat())].sort();
+      const cls = base.filter((c) => res.some(([t, p]) => t === c || p === c));
       const cm = cls.map((t) =>
         cls.map((p) => res.filter(([a, b]) => a === t && b === p).length),
       );
@@ -458,6 +452,21 @@
       <small>${f1s.map((x) => `${x.c} F1 ${x.f1.toFixed(3)} (n=${x.n})`).join(" · ")}</small>
       <table class="cm"><tr><td>정답＼예측</td>${cls.map((c) => `<td>${c}</td>`).join("")}</tr>
       ${cls.map((t, a) => `<tr><td>${t}</td>${cm[a].map((v, b) => `<td style="background:${a === b ? "#dcfce7" : v ? "#fee2e2" : ""}">${v}</td>`).join("")}</tr>`).join("")}</table>`;
+    }
+
+    $("clf-all").onclick = async () => {
+      if (!rows.length) return;
+      const btn = $("clf-all");
+      btn.disabled = true;
+      const res = [];
+      for (let i = 0; i < rows.length; i++) {
+        btn.textContent = `판정 중 ${i + 1}/${rows.length}`;
+        const j = await predictRow(i, true);
+        if (j && j.correct !== null) res.push([j.true_label, j.label]);
+      }
+      btn.textContent = "목록 전체 판정";
+      btn.disabled = false;
+      summarize(res);
     };
   })();
 </script>
