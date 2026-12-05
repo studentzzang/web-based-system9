@@ -1,0 +1,20 @@
+{
+  "dataset": "VTUAD",
+  "split": "test",
+  "recordings": 79,
+  "lofar": {
+    "target_rate_hz": 2000,
+    "n_fft": 2000,
+    "hop_length": 500,
+    "max_frequency_hz": 500
+  },
+  "tonal_band_hz": [
+    10,
+    500
+  ],
+  "window_seconds": 20,
+  "overlap": 0,
+  "histogram_bin_hz": 25,
+  "averaging": "linear power across frames then equally across recordings",
+  "db_reference": 1
+}

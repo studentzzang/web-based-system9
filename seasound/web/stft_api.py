@@ -4,7 +4,8 @@ import soundfile as sf
 from logging_utils.explorer_log import logged
 from flask import g, Blueprint, current_app, jsonify, request
 
-from dsp.stft_cache import load_or_compute_stft
+from dsp.stft_cache import load_or_compute_stft, load_config, resolve_stft_recording
+from dsp.display_cache import cached_display
 
 
 stft_bp = Blueprint("stft", __name__)
@@ -69,16 +70,35 @@ def get_stft():
         return jsonify({"error": "WAV 경로가 필요합니다."}), 400
 
     try:
-        frequencies, times, power, cache_hit = (
-            load_or_compute_stft(path, audio_root=current_app.config.get("AUDIO_ROOT"), parameters=g.analysis_params)
-        )
+        root = current_app.config.get("AUDIO_ROOT")
+        source, _, _ = resolve_stft_recording(path, root)
+        header = sf.info(source)
+        if root is None and header.channels != 1:
+            raise ValueError("Mono WAV만 지원합니다.")
+        config = load_config()
+        full = request.args.get("detail") == "frequency"
+        settings = {"sample_rate": config["sample_rate"], "stft": config["stft"], "full": full}
 
-        g.analysis_cache = "hit" if cache_hit else "miss"
-        g.analysis_params.update(max_time_bins=600, max_freq_bins=len(frequencies) if request.args.get("detail") == "frequency" else 256)
-        freq_axis, time_axis, db = reduce_spectrogram(
-            frequencies, times, power,
-            max_freq_bins=len(frequencies) if request.args.get("detail") == "frequency" else 256,
-        )
+        def compute():
+            frequencies, times, power, hit = load_or_compute_stft(
+                path, audio_root=root, parameters=g.analysis_params, config=config)
+            limit = len(frequencies) if full else 256
+            g.analysis_params.update(max_time_bins=600, max_freq_bins=limit)
+            freq_axis, time_axis, db = reduce_spectrogram(
+                frequencies, times, power, max_freq_bins=limit)
+            return {
+                "cache_hit": hit,
+                "frequencies": np.round(freq_axis, 2).tolist(),
+                "times": np.round(time_axis, 3).tolist(),
+                "db": np.round(db.astype(np.float64), 2).tolist(),
+                "shape": list(db.shape),
+            }
+
+        payload, display_hit = cached_display(source, "stft", settings, g.analysis_params, compute)
+        payload.update(path=path, cache_hit=display_hit or payload["cache_hit"],
+                       display_cache_hit=display_hit)
+        g.analysis_cache = "hit" if payload["cache_hit"] else "miss"
+        g.analysis_params["display_cache_hit"] = display_hit
 
     except FileNotFoundError:
         return jsonify({"error": "WAV 파일을 찾지 못했습니다."}), 404
@@ -89,11 +109,4 @@ def get_stft():
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
-    return jsonify({
-        "path": path,
-        "cache_hit": cache_hit,
-        "frequencies": np.round(freq_axis, 2).tolist(),
-        "times": np.round(time_axis, 3).tolist(),
-        "db": np.round(db.astype(np.float64), 2).tolist(),
-        "shape": list(db.shape),
-    })
+    return jsonify(payload)

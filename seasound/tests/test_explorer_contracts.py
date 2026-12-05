@@ -95,6 +95,27 @@ class ExplorerContracts(unittest.TestCase):
         self.assertEqual(self.client.get("/api/stft").status_code,400)
         self.assertEqual(self.logs()[-1]["status"],"error")
 
+    def test_yaml_lofar_and_logmel_settings(self):
+        self.signal(20, tone=50)
+        config = yaml.safe_load(stft_cache.CONFIG_PATH.read_text("utf8"))
+        config["lofar"].update(n_fft=1000, hop_length=250, max_frequency_hz=300)
+        config["logmel"].update(n_mels=64, fmax=4000)
+        path = self.root/"analysis.yaml"
+        path.write_text(yaml.safe_dump(config), "utf8")
+        with patch.object(stft_cache, "CONFIG_PATH", path):
+            lofar = self.get("recordings/spectrogram", mode="lofar")
+            self.assertEqual(lofar["frequencies"], list(np.arange(0, 301, 2)))
+            self.assertAlmostEqual(lofar["times"][1] - lofar["times"][0], .125)
+            self.assertEqual(self.logs()[-1]["parameters"]["n_fft"], 1000)
+            mel = self.get("recordings/spectrogram", mode="logmel")
+            self.assertEqual(mel["shape"][0], 64)
+            self.assertLess(mel["frequencies"][-1], 4000)
+            self.assertEqual(self.logs()[-1]["parameters"]["n_mels"], 64)
+            metrics = self.get("recordings/analysis", scope="clip")
+            self.assertEqual(metrics["tonal_band_hz"], [10, 300])
+            self.assertAlmostEqual(metrics["tonals"][0]["hz"], 50, delta=2)
+            self.assertEqual(self.logs()[-1]["parameters"]["lofar"]["n_fft"], 1000)
+
     def test_strict_cached_stereo(self):
         sf.write(self.path,np.zeros((16000,2)),16000)
         self.get("stft")
@@ -106,7 +127,10 @@ class ExplorerContracts(unittest.TestCase):
         self.signal(20)
         self.get("stft")
         next((self.root/"cache").rglob("*.npz")).write_bytes(b"broken")
-        self.assertFalse(self.get("stft")["cache_hit"])
+        self.assertFalse(stft_cache.load_or_compute_stft("vessel/a.wav")[3])
+        self.assertTrue(self.get("stft")["display_cache_hit"])
+        next((self.root/"cache"/"display-v1").rglob("*.json")).write_bytes(b"broken")
+        self.assertFalse(self.get("stft")["display_cache_hit"])
         self.csv.write_text(self.csv.read_text().replace("Cargo", "Background"))
         for scope in ("segment", "clip"):
             result = self.get("recordings/analysis", scope=scope)
@@ -119,6 +143,21 @@ class ExplorerContracts(unittest.TestCase):
                                        query_string={"path":"vessel/a.wav", "mode":"demon"})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.logs()[-1]["demon"]["status"], "error")
+
+    def test_display_cache_reuse_and_invalidation(self):
+        self.signal(20)
+        for mode in ("stft", "logmel", "lofar", "demon"):
+            endpoint = "stft" if mode == "stft" else "recordings/spectrogram"
+            first = self.get(endpoint, mode=mode)
+            second = self.get(endpoint, mode=mode)
+            self.assertFalse(first["display_cache_hit"])
+            self.assertTrue(second["display_cache_hit"])
+            for key in ("frequencies", "times", "db", "shape"):
+                self.assertEqual(first[key], second[key])
+        self.signal(21)
+        for mode in ("stft", "lofar", "logmel", "demon"):
+            endpoint = "stft" if mode == "stft" else "recordings/spectrogram"
+            self.assertFalse(self.get(endpoint, mode=mode)["display_cache_hit"])
 
     def test_preprocess_log(self):
         self.signal(6)

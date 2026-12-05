@@ -32,6 +32,7 @@ def graphs_for_mode(directory, mode):
         for index in range(4):
             duration, _, _, times, levels = spectrogram_levels(
                 directory / f"{index}.wav", mode, demon_cfg=demon_cfg, stft_cfg=stft_cfg,
+                analysis_cfg=settings.get("stft_analysis") or {},
             )
             # Project the window centers onto a uniform time axis, including the short tail.
             width = min(600, max(1, int(np.ceil(duration * 20))))

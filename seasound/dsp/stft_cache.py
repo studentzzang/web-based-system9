@@ -50,16 +50,7 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def load_or_compute_stft(recording_path, *, audio_root=None, parameters=None):
-    # 1. YAML 설정 읽기
-    config = load_config()
-    options = config["stft"]
-
-    config_hash = hashlib.sha256(
-        json.dumps({"sample_rate": config["sample_rate"], "stft": options}, sort_keys=True).encode()
-    ).hexdigest()[:12]
-
-    # 2. 실제 WAV 경로 찾기
+def resolve_stft_recording(recording_path, audio_root=None):
     relative = PurePosixPath(
         recording_path.replace("\\", "/")
     )
@@ -76,6 +67,17 @@ def load_or_compute_stft(recording_path, *, audio_root=None, parameters=None):
         raise ValueError("허용되지 않은 경로입니다.")
     if not wav_path.is_file():
         raise FileNotFoundError("WAV 파일을 찾지 못했습니다.")
+    return wav_path, root, relative
+
+
+def load_or_compute_stft(recording_path, *, audio_root=None, parameters=None, config=None):
+    # 1. YAML 설정 읽기
+    config = load_config() if config is None else config
+    options = config["stft"]
+    config_hash = hashlib.sha256(
+        json.dumps({"sample_rate": config["sample_rate"], "stft": options}, sort_keys=True).encode()
+    ).hexdigest()[:12]
+    wav_path, root, relative = resolve_stft_recording(recording_path, audio_root)
     if audio_root is None or parameters is not None:
         header = sf.info(wav_path)
         if audio_root is None and header.channels != 1:
