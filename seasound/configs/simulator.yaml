@@ -1,6 +1,7 @@
 # Illustrative source levels, not measurements of the AIS vessels.
 # TL uses distance in metres for spreading and kilometres for Thorp absorption.
 sample_dataset: VTUAD
+ais_csv: data/ais_clean.csv
 frequency_hz: 1000
 seed: 42
 minimum_distance_m: 100

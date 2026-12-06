@@ -1,0 +1,22 @@
+{
+  "method": "three identical 60-minute scene saves, followed by a 60-minute audio request",
+  "query": "at=2026-06-30T12%3A30%3A00Z&lat=37.750087&lon=-122.357483&radius_km=5&window_minutes=60",
+  "scene_ids": [
+    "sim-20261205T122814Z-f2c5d35b",
+    "sim-20261205T122815Z-4283b056",
+    "sim-20261205T122815Z-67a075e2"
+  ],
+  "scene_seconds": [
+    0.106,
+    0.112,
+    0.108
+  ],
+  "identical_results": true,
+  "identical_configs": true,
+  "audio_id": "sim-20261205T122815Z-bf023c74",
+  "audio_seconds": 0.15,
+  "audio_under_30_seconds": true,
+  "audio_bytes": 160044,
+  "audio_log_has_samples": true,
+  "audio_time_points": 13
+}

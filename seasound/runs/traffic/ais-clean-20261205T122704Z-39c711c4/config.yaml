@@ -1,0 +1,10 @@
+ais_csv: data/ais_clean.csv
+bounds:
+  lat_max: 38.25
+  lat_min: 37.3
+  lon_max: -121.6
+  lon_min: -123.2
+date_utc: '2026-06-30'
+output_file: D:\_ChatGPTProjects\웹기반시스템팀플\tmp\ais_audit_20261205\ais_clean.csv
+source_file: D:\_ChatGPTProjects\웹기반시스템팀플\tmp\ais_traffic_20260630\ais-2026-06-30.csv.zst
+source_url: https://noaaocm.blob.core.windows.net/ais/csv2/csv2026/ais-2026-06-30.csv.zst

@@ -6,12 +6,16 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
 <script src="{{ url_for('static', filename='simulator.js') }}" defer></script>
+<script src="{{ url_for('static', filename='simulator_runs.js') }}" defer></script>
 {% endblock %}
 {% block content %}
 <div class="sim-page" id="sim-root"
      data-meta-url="{{ url_for('simulator_data.metadata') }}"
      data-scene-url="{{ url_for('simulator_data.scene') }}"
-     data-audio-url="{{ url_for('simulator_data.audio') }}">
+     data-audio-url="{{ url_for('simulator_data.audio') }}"
+     data-runs-url="{{ url_for('simulator_data.runs') }}"
+     data-run-url-template="{{ url_for('simulator_data.saved_scene', run_id='ID_PLACEHOLDER') }}"
+     data-run-audio-url-template="{{ url_for('simulator_data.saved_audio', run_id='ID_PLACEHOLDER') }}">
   <div class="sim-intro">
     <p>지도를 클릭하거나 청음기 표식을 드래그하세요. 선택한 시각의 AIS 선박 위치로 수신 레벨과 합성 음향을 계산합니다.</p>
     <span class="tag" id="sim-date">데이터 확인 중</span>
@@ -61,6 +65,34 @@
   <section class="panel sim-vessels-panel" aria-labelledby="sim-vessels-heading">
     <div class="sim-section-head"><div><span class="kicker">NEARBY VESSELS</span><h2 id="sim-vessels-heading">주변 선박</h2></div><span id="sim-vessel-summary">—</span></div>
     <div class="sim-table-wrap"><table><thead><tr><th>선박</th><th>선종</th><th>거리</th><th>속도</th><th>TL</th><th>RL</th></tr></thead><tbody id="sim-vessels"></tbody></table></div>
+  </section>
+
+  <section class="panel sim-runs-panel" aria-labelledby="sim-runs-heading">
+    <h2 id="sim-runs-heading">청음 실험 저장 · 비교</h2>
+    <p class="sim-small">현재 결과를 저장하면 같은 조건의 합성 WAV도 생성합니다. 실험 A와 B를 선택해 각각의 소리를 들을 수 있습니다.</p>
+    <div class="sim-runs-actions">
+      <button id="sim-save" type="button" disabled>현재 결과 저장</button>
+      <label>실험 A <select id="sim-run-a"><option value="">기록 선택</option></select></label>
+      <button id="sim-load" type="button" disabled>선택 기록 불러오기</button>
+      <label>실험 B <select id="sim-run-b"><option value="">기록 선택</option></select></label>
+      <button id="sim-compare" type="button" disabled>두 기록 비교</button>
+    </div>
+    <div class="sim-run-audio-grid" aria-label="저장된 실험 소리 재생">
+      <section class="sim-run-audio-card" aria-label="실험 A 소리">
+        <strong>실험 A 소리</strong>
+        <button id="sim-play-a" type="button" aria-pressed="false" disabled>▶ 실험 A 재생</button>
+        <p id="sim-play-a-status" class="sim-small" role="status">기록을 선택하세요.</p>
+        <audio id="sim-audio-a" preload="none" hidden></audio>
+      </section>
+      <section class="sim-run-audio-card" aria-label="실험 B 소리">
+        <strong>실험 B 소리</strong>
+        <button id="sim-play-b" type="button" aria-pressed="false" disabled>▶ 실험 B 재생</button>
+        <p id="sim-play-b-status" class="sim-small" role="status">기록을 선택하세요.</p>
+        <audio id="sim-audio-b" preload="none" hidden></audio>
+      </section>
+    </div>
+    <p id="sim-runs-status" role="status" aria-live="polite">저장된 기록을 확인하는 중입니다.</p>
+    <div id="sim-comparison" class="sim-comparison" hidden></div>
   </section>
 
   <p class="sim-disclaimer">이 화면은 과거 AIS와 별도로 수집된 선종별 WAV를 결합한 <strong>가상 실험</strong>입니다.

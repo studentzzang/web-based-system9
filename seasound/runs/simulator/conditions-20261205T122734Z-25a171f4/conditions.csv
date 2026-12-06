@@ -1,0 +1,15 @@
+comparison,vessel_type,speed_kn,distance_m,frequency_hz,sl_db,tl_db,rl_db,assumption
+distance,Tanker,10,500,1000.0,164.0,54.0139,109.9861,single hypothetical vessel; other inputs held constant
+distance,Tanker,10,1000,1000.0,164.0,60.069,103.931,single hypothetical vessel; other inputs held constant
+distance,Tanker,10,2000,1000.0,164.0,66.1586,97.8414,single hypothetical vessel; other inputs held constant
+distance,Tanker,10,5000,1000.0,164.0,74.3244,89.6756,single hypothetical vessel; other inputs held constant
+vessel_type,Cargo,10,1000,1000.0,160.0,60.069,99.931,single hypothetical vessel; other inputs held constant
+vessel_type,Tanker,10,1000,1000.0,164.0,60.069,103.931,single hypothetical vessel; other inputs held constant
+vessel_type,Passenger,10,1000,1000.0,157.0,60.069,96.931,single hypothetical vessel; other inputs held constant
+vessel_type,Tug/Work,10,1000,1000.0,154.0,60.069,93.931,single hypothetical vessel; other inputs held constant
+vessel_type,Fishing,10,1000,1000.0,148.0,60.069,87.931,single hypothetical vessel; other inputs held constant
+vessel_type,Small craft,10,1000,1000.0,145.0,60.069,84.931,single hypothetical vessel; other inputs held constant
+vessel_type,Other,10,1000,1000.0,148.0,60.069,87.931,single hypothetical vessel; other inputs held constant
+speed,Tanker,5,1000,1000.0,161.0,60.069,100.931,single hypothetical vessel; other inputs held constant
+speed,Tanker,10,1000,1000.0,164.0,60.069,103.931,single hypothetical vessel; other inputs held constant
+speed,Tanker,20,1000,1000.0,167.0,60.069,106.931,single hypothetical vessel; other inputs held constant

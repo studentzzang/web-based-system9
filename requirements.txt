@@ -14,3 +14,4 @@ torchvision
 
 # Provides the hf command for the dataset download in README.md.
 huggingface_hub==2.4.0
+zstandard>=0.25,<1

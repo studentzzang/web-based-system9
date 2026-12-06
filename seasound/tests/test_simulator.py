@@ -86,7 +86,7 @@ class SimulatorApiTests(unittest.TestCase):
         self.assertGreaterEqual(len(body["series"]), 2)
 
     def test_audio_preview_and_run_record(self):
-        response = self.client.get("/api/simulator/audio?at=2026-06-30T00:05:00Z&lat=37.8&lon=-122.4&radius_km=5")
+        response = self.client.get("/api/simulator/audio?at=2026-06-30T00:05:00Z&lat=37.8&lon=-122.4&radius_km=5&map_zoom=13")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "audio/wav")
         audio, rate = sf.read(io.BytesIO(response.data))
@@ -94,7 +94,7 @@ class SimulatorApiTests(unittest.TestCase):
         self.assertEqual(len(audio), 16000)
         self.assertGreater(float(np.sqrt(np.mean(audio ** 2))), 0.01)
         run_id = response.headers["X-Simulation-Run-Id"]
-        log_path = self.root / "runs" / run_id / "simulation.jsonl"
+        log_path = self.root / "runs" / "simulator" / run_id / "simulation.jsonl"
         self.assertTrue(log_path.is_file())
         record = json.loads(log_path.read_text(encoding="utf-8"))
         self.assertEqual(record["sample_sources"][0]["sample_path"], "vessel/cargo.wav")
@@ -102,7 +102,52 @@ class SimulatorApiTests(unittest.TestCase):
         self.assertEqual(record["sample_dataset"], "fixture")
         self.assertGreaterEqual(len(record["series"]), 2)
         self.assertIn("vessels", record["series"][0])
-        self.assertEqual((self.root / "runs" / run_id / "preview.wav").read_bytes(), response.data)
+        self.assertEqual(record["series"][-1]["vessels"][0]["configured_sample_path"], "vessel/cargo.wav")
+        self.assertEqual((self.root / "runs" / "simulator" / run_id / "preview.wav").read_bytes(), response.data)
+        saved_audio = self.client.get(f"/api/simulator/runs/{run_id}/audio")
+        self.assertEqual(saved_audio.status_code, 200)
+        self.assertEqual(saved_audio.data, response.data)
+        saved_audio.close()
+        self.assertEqual(self.client.get(f"/api/simulator/runs/{run_id}").json["config"]["web"]["map_zoom"], 13)
+        self.assertTrue(self.client.get(f"/api/simulator/runs/{run_id}").json["source_matches"])
+
+    def test_save_scene_with_audio_and_ignore_legacy(self):
+        legacy = self.root / "runs" / "sim-old"
+        legacy.mkdir(parents=True)
+        (legacy / "simulation.jsonl").write_text("{}\n", encoding="utf-8")
+        saved = self.client.post("/api/simulator/runs?at=2026-06-30T00:05:00Z&lat=37.8&lon=-122.4&radius_km=5&map_zoom=12")
+        self.assertEqual(saved.status_code, 201)
+        run_id = saved.json["id"]
+        folder = self.root / "runs" / "simulator" / run_id
+        preview = folder / "preview.wav"
+        self.assertTrue(preview.is_file())
+        audio, rate = sf.read(preview)
+        self.assertEqual(rate, 16000)
+        self.assertEqual(len(audio), 16000)
+        saved_audio = self.client.get(f"/api/simulator/runs/{run_id}/audio")
+        self.assertEqual(saved_audio.status_code, 200)
+        self.assertEqual(saved_audio.data, preview.read_bytes())
+        saved_audio.close()
+        self.assertEqual(self.client.get(f"/api/simulator/runs/{run_id}").json["config"]["web"]["map_zoom"], 12)
+        record = json.loads((folder / "simulation.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(record["sample_sources"][0]["sample_path"], "vessel/cargo.wav")
+        self.assertIn("configured_sample_path", record["series"][-1]["vessels"][0])
+        listing = self.client.get("/api/simulator/runs").json["runs"]
+        self.assertEqual([item["id"] for item in listing], [run_id])
+        self.assertTrue(listing[0]["has_audio"])
+
+    def test_save_without_nearby_vessels_has_silent_wav(self):
+        saved = self.client.post(
+            "/api/simulator/runs?at=2026-06-30T00:05:00Z&lat=0&lon=0&radius_km=0.5")
+        self.assertEqual(saved.status_code, 201)
+        folder = self.root / "runs" / "simulator" / saved.json["id"]
+        audio, rate = sf.read(folder / "preview.wav")
+        self.assertEqual(rate, 16000)
+        self.assertEqual(len(audio), 16000)
+        self.assertEqual(float(np.max(np.abs(audio))), 0)
+        record = json.loads((folder / "simulation.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(record["vessel_count"], 0)
+        self.assertEqual(record["sample_sources"], [])
 
     def test_invalid_inputs_and_relative_sample_paths(self):
         self.assertEqual(self.client.get("/api/simulator/scene?lat=91").status_code, 400)
