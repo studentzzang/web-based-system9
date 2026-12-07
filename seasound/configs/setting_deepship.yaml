@@ -1,0 +1,7 @@
+dataset: DeepShip
+paths:
+  wav_root: data/no_use_file/DeepShip-main/DeepShip-main
+  catalog_csv: runs/dataset-comparison/20261205T143628889871Z/external_catalog.csv
+  ais_csv: data/ais_clean.csv
+  runs_root: runs/deepship
+  simulator_config: configs/simulator_deepship.yaml

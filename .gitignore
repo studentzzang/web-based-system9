@@ -3,3 +3,15 @@ seasound/data/
 analysis_cache/
 __pycache__/
 *.pyc
+
+# Simulator에서 자동 생성되는 실험 결과
+/seasound/runs/**/sim-*/
+
+# Robustness 웹 개별 실험 (32자리 UUID 폴더)
+/seasound/runs/**/robust/????????????????????????????????/
+
+# Explorer에서 자동 생성되는 요청별 실험 결과 (기존 분석 JSONL은 유지)
+/seasound/runs/**/explorer/analysis-*/
+
+# Explorer·Robustness 제출 자료 사본
+/seasound/submission_explorer_robust/

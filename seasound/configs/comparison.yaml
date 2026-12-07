@@ -1,0 +1,12 @@
+external:
+  dataset: DeepShip
+  wav_root: data/no_use_file/DeepShip-main/DeepShip-main
+  class_map:
+    Cargo: Cargo
+    Passengership: Passenger
+    Tanker: Tanker
+    Tug: Tug/Work
+preprocessing:
+  fft_sizes: [1000, 2000, 4000]
+  tonal_window_seconds: [10, 20, 40]
+  per_class: 2

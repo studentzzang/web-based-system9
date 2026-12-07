@@ -58,6 +58,11 @@ class RobustnessTests(unittest.TestCase):
                     result = json.loads((folder/"environment.jsonl").read_text("utf8"))
                     settings = yaml.safe_load((folder/"settings.yaml").read_text("utf8"))
                     self.assertEqual(settings["distance_m"], distance)
+                    self.assertEqual(settings["run_id"], key)
+                    self.assertEqual(settings["recording_id"], result["recording_id"])
+                    self.assertEqual(settings["noise_file"], result["noise_file"])
+                    self.assertEqual(settings["noise_offset_samples"], result["noise_offset_samples"])
+                    self.assertEqual(settings["tonal_detection"], result["tonal_detection"])
                     self.assertEqual(settings["recording"], "sample.wav")
                     rows = result["conditions"]
                     self.assertEqual(len(rows),4)

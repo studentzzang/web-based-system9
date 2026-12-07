@@ -44,7 +44,8 @@ class ExplorerContracts(unittest.TestCase):
         return response.get_json()
 
     def logs(self):
-        return [json.loads(line) for p in (self.root/"logs").glob("*.jsonl") for line in p.read_text("utf8").splitlines()]
+        return [json.loads(line) for p in sorted((self.root/"logs").glob("analysis-*/analysis.jsonl"))
+                for line in p.read_text("utf8").splitlines()]
 
     def test_frequencies_cache_and_panels(self):
         for tone in (50, 120):
@@ -67,10 +68,17 @@ class ExplorerContracts(unittest.TestCase):
             self.assertIn(b'id="spectrogram-'+slot+b'"', page)
         records = self.logs()
         self.assertEqual(len(records),10)
+        self.assertEqual(len({row["run_id"] for row in records}), 10)
         for row in records:
             self.assertEqual(row["recording_id"], "R1")
             self.assertEqual(row["demon"]["status"], "not_evaluated")
             self.assertTrue(set("ts event schema_version request_id recording_id id_source path kind scope methods parameters tonals demon status http_status elapsed_sec cache error".split()) <= row.keys())
+            folder = self.root / "logs" / row["run_id"]
+            settings = yaml.safe_load((folder / "settings.yaml").read_text("utf8"))
+            result = json.loads((folder / "result.json").read_bytes())
+            self.assertEqual(settings["parameters"], row["parameters"])
+            self.assertEqual(settings["recording_id"], "R1")
+            self.assertEqual(result["shape"], [len(result["frequencies"]), len(result["times"])])
         print("log sample", {k:records[1][k] for k in ("recording_id","methods","cache","parameters","status")})
 
     def test_windows_rpm_and_errors(self):
@@ -94,6 +102,8 @@ class ExplorerContracts(unittest.TestCase):
         self.assertEqual(self.logs()[-1]["demon"]["status"],"not_estimated")
         self.assertEqual(self.client.get("/api/stft").status_code,400)
         self.assertEqual(self.logs()[-1]["status"],"error")
+        folder = self.root / "logs" / self.logs()[-1]["run_id"]
+        self.assertIn("error", json.loads((folder / "result.json").read_bytes()))
 
     def test_yaml_lofar_and_logmel_settings(self):
         self.signal(20, tone=50)

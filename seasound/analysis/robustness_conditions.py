@@ -1,9 +1,10 @@
-"""Compare matched VTUAD test recordings with the deployed Lab analysis and model."""
+"""Compare matched test recordings with the deployed Lab analysis and model."""
+import argparse
 import csv
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
+import os
 
 import matplotlib
 matplotlib.use("Agg")
@@ -13,11 +14,12 @@ import torch
 import yaml
 from sklearn.metrics import f1_score
 
-from data_io.loader import WAV_ROOT
+from data_io.project_config import project_settings
 from dsp import demon
 from dsp.explorer_spectrogram import read_mode_settings
 from ml.infer import AudioClassifier
-from robustness.experiment import run
+from robustness.experiment import run_distances, tonal_detection_settings
+from robustness.evaluation import write_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -62,9 +64,29 @@ def write_class_comparison(out, rows, labels):
     write_csv(out/"by_class.csv", results)
 
 
+def condition_rows(result, first_distance):
+    distance = result["distance_m"]
+    for condition in result["conditions"]:
+        if condition["index"] == 0 and distance != first_distance:
+            continue
+        if condition["index"] and abs(condition["actual_snr_db"]-condition["expected_snr_at_distance_db"]) > .1:
+            raise ValueError("SNR mismatch")
+        yield dict(recording_id=result["recording_id"], truth=result["truth"],
+                   prediction=condition["classifier"]["label"],
+                   distance_m=distance if condition["index"] else None,
+                   **{k:condition[k] for k in ("target_snr_db","actual_snr_db","redetected","eligible","difference_hz")})
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--per-class", type=int, default=0, help="0 uses all eligible test recordings")
+    parser.add_argument("--resume", type=Path, help="resume an interrupted study using identical settings")
+    args = parser.parse_args()
+    if args.per_class < 0:
+        parser.error("--per-class must be nonnegative")
+    project = project_settings()
     cfg = yaml.safe_load((ROOT/"configs/robustness.yaml").read_text("utf8"))
-    web = yaml.safe_load((ROOT/"configs/web.yaml").read_text("utf8"))
+    web = yaml.safe_load(Path(os.environ.get("SEASOUND_CLASSIFIER_CONFIG", ROOT/"configs/web.yaml")).read_text("utf8"))
     dsp = demon.read_settings()
     lofar = read_mode_settings("lofar")
     model = ROOT / web["model_path"]
@@ -72,39 +94,58 @@ def main():
     clf = AudioClassifier(model, web["device"])
     labels = [x for x in clf.class_names if x != "Background"]
     test_ids = {r["recording_id"] for r in read_csv(model.parent/"test_predictions_recording.csv")}
-    catalog = [r for r in read_csv(ROOT/"data/catalog.csv") if r["split"] == "test"
-               and r["dataset"] == "VTUAD" and r["recording_id"] in test_ids]
+    catalog = [r for r in read_csv(project["catalog_csv"]) if r["split"] == "test"
+               and r["dataset"] == project["dataset"] and r["recording_id"] in test_ids]
     selected = []
     for label in labels:
         pool = sorted((r for r in catalog if r["unified_label"] == label),
                       key=lambda r: (float(r["duration_sec"]), r["recording_id"]))
-        if len(pool) < 2:
-            raise ValueError(f"Need two test recordings for {label}")
-        selected.extend(pool[:2])
+        if not pool:
+            raise ValueError(f"No matching test recordings for {label}")
+        selected.extend(pool[:args.per_class] if args.per_class else pool)
     noise = sorted((ROOT/cfg["noise_root"]).glob(cfg["noise_pattern"]))
-    distances = [100, 1000, 5000]
+    distances = cfg.get("evaluation_distances_m", [100, 1000, 5000])
+    if not distances or len(set(distances)) != len(distances):
+        raise ValueError("Evaluation distances must be distinct and nonempty")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    out = ROOT/"runs"/"robust"/f"condition-study-{stamp}"
-    out.mkdir(parents=True)
-    settings = dict(experiment=cfg, demon=dsp, lofar=lofar, model=clf.info, distances_m=distances,
-                    cohort=selected, labels_for_macro_f1=labels, selection="two shortest test clips per vessel class")
-    (out/"settings.yaml").write_text(yaml.safe_dump(settings, allow_unicode=True), "utf8")
+    settings = dict(experiment=cfg, demon=dsp, lofar=lofar, tonal_detection=tonal_detection_settings(lofar),
+                    model=clf.info, distances_m=distances,
+                    dataset=project["dataset"], wav_root=str(project["wav_root"]), catalog_csv=str(project["catalog_csv"]),
+                    cohort=selected, labels_for_macro_f1=labels,
+                    selection=f"{args.per_class} shortest per class" if args.per_class else "all matching test vessel recordings")
+    out = args.resume if args.resume is not None else project["runs_root"]/"robust"/f"condition-study-{stamp}"
     rows = []
+    completed = set()
+    if args.resume is not None:
+        saved = yaml.safe_load((out/"settings.yaml").read_text("utf8"))
+        # Older studies already used these constants, but did not store them.
+        saved.setdefault("tonal_detection", settings["tonal_detection"])
+        if saved != settings:
+            raise ValueError("Resume requires the same model, dataset, cohort and analysis settings")
+        log_path = out/"environment.jsonl"
+        if log_path.is_file():
+            with log_path.open(encoding="utf8") as log:
+                for line in log:
+                    result = json.loads(line)
+                    key = (result["recording_id"], result["distance_m"])
+                    if key in completed:
+                        raise ValueError(f"Duplicate recorded condition: {key}")
+                    completed.add(key)
+                    rows.extend(condition_rows(result, distances[0]))
+    else:
+        out.mkdir(parents=True)
+        (out/"settings.yaml").write_text(yaml.safe_dump(settings, allow_unicode=True), "utf8")
     for r in selected:
-        for distance in distances:
-            with TemporaryDirectory(dir=out) as temp:
-                result = run(WAV_ROOT/r["path"], noise, distance, cfg, dsp, Path(temp), clf, lofar=lofar)
-            result.update(recording_id=r["recording_id"], truth=r["unified_label"])
+        missing = [d for d in distances if (r["recording_id"], d) not in completed]
+        if not missing:
+            continue
+        for result in run_distances(project["wav_root"]/r["path"], noise, missing, cfg, dsp, clf, lofar=lofar):
+            distance = result["distance_m"]
+            result.update(run_id=out.name, recording=r["path"], recording_id=r["recording_id"],
+                          dataset=r["dataset"], truth=r["unified_label"])
             with (out/"environment.jsonl").open("a", encoding="utf8") as log:
                 log.write(json.dumps(result, ensure_ascii=False, allow_nan=False)+"\n")
-            for c in result["conditions"]:
-                if c["index"] == 0 and distance != distances[0]:
-                    continue
-                if c["index"] and abs(c["actual_snr_db"]-c["expected_snr_at_distance_db"]) > .1:
-                    raise ValueError("SNR mismatch")
-                rows.append(dict(recording_id=r["recording_id"], truth=r["unified_label"],
-                                 prediction=c["classifier"]["label"], distance_m=distance if c["index"] else None,
-                                 **{k:c[k] for k in ("target_snr_db","actual_snr_db","redetected","eligible","difference_hz")}))
+            rows.extend(condition_rows(result, distances[0]))
             print(r["recording_id"], distance, flush=True)
     write_csv(out/"recordings.csv", rows)
     write_class_comparison(out, rows, labels)
@@ -125,6 +166,7 @@ def main():
         ax.grid(alpha=.2)
     axes[-1].legend()
     fig.savefig(out/"conditions.png", dpi=150)
+    write_report(out, settings, summary)
     print(out)
 
 

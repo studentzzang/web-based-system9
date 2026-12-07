@@ -1,7 +1,8 @@
-"""Compare VTUAD classes using Explorer LOFAR spectra and tonal detections."""
+"""Compare classes using Explorer LOFAR spectra and tonal detections."""
 import argparse
 import csv
 import json
+import math
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import soundfile as sf
 
-from data_io.loader import WAV_ROOT
+from data_io.project_config import project_settings
 from dsp.demon import window_ranges
 from dsp.explorer_spectrogram import read_mode_settings, lofar_chunk
 from dsp.tonal import tonal_band, representative_tonal
@@ -45,17 +46,19 @@ def recording_spectrum(source, windows, lofar=None):
 
 def run(split, out):
     lofar = read_mode_settings("lofar")
-    catalog = ROOT / "data/catalog.csv"
+    config = project_settings()
+    catalog = config["catalog_csv"]
     with catalog.open(encoding="utf-8-sig", newline="") as stream:
-        rows = [r for r in csv.DictReader(stream) if r["dataset"] == "VTUAD" and r["split"] == split]
+        rows = [r for r in csv.DictReader(stream) if r["dataset"] == config["dataset"] and
+                (split == "all" or r["split"] == split)]
     if not rows:
-        raise ValueError(f"No VTUAD recordings in split {split}")
+        raise ValueError(f"No {config['dataset']} recordings in split {split}")
     spectra = defaultdict(list)
     peaks = defaultdict(list)
     details = []
     for row in rows:
         label = row["unified_label"]
-        with sf.SoundFile(WAV_ROOT / row["path"]) as source:
+        with sf.SoundFile(config["wav_root"] / row["path"]) as source:
             windows = window_ranges(source.frames, source.samplerate, {"window_seconds": 20, "overlap": 0})
             hz, power = recording_spectrum(source, windows, lofar)
             tonals = representative_tonal(source, windows, lofar)
@@ -73,8 +76,9 @@ def run(split, out):
             writer.writerows(records)
 
     write_csv("recordings.csv", ["recording_id", "path", "class", "windows", "tonal_hz", "hit_windows"], details)
-    fig, axes = plt.subplots(4, 2, figsize=(12, 12), sharex=True, sharey=True, layout="constrained")
-    fig2, axes2 = plt.subplots(4, 2, figsize=(12, 12), sharex=True, sharey=True, layout="constrained")
+    panel_rows = math.ceil(len(spectra) / 2)
+    fig, axes = plt.subplots(panel_rows, 2, figsize=(12, 3*panel_rows), sharex=True, sharey=True, layout="constrained")
+    fig2, axes2 = plt.subplots(panel_rows, 2, figsize=(12, 3*panel_rows), sharex=True, sharey=True, layout="constrained")
     edges = np.arange(0, 501, 25)
     spectrum_rows, histogram_rows = [], []
     for axis, hist, label in zip(axes.flat, axes2.flat, sorted(spectra), strict=False):
@@ -98,7 +102,8 @@ def run(split, out):
     plt.close("all")
     write_csv("class_spectra.csv", ["class", "recordings", "frequency_hz", "mean_power_db"], spectrum_rows)
     write_csv("tonal_distribution.csv", ["class", "recordings", "low_hz", "high_hz", "count", "fraction"], histogram_rows)
-    settings = dict(dataset="VTUAD", split=split, recordings=len(rows), lofar=lofar,
+    settings = dict(dataset=config["dataset"], catalog_csv=str(catalog), wav_root=str(config["wav_root"]),
+                    split=split, recordings=len(rows), lofar=lofar,
                     tonal_band_hz=tonal_band(lofar), window_seconds=20, overlap=0, histogram_bin_hz=25,
                     averaging="linear power across frames then equally across recordings", db_reference=1)
     (out / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
@@ -107,7 +112,7 @@ def run(split, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--split", default="test", choices=["train", "val", "test"])
+    parser.add_argument("--split", default="test", help="catalog split, or all")
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    run(args.split, ROOT / "runs" / f"class-spectra-{stamp}")
+    run(args.split, project_settings()["runs_root"] / f"class-spectra-{stamp}")

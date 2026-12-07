@@ -70,4 +70,42 @@
 </section>
 </section>
 {% endif %}
+<section class="panel robust-evaluation" aria-label="조건별 성능 평가">
+  <h2>조건별 성능 평가</h2>
+  {% if pending_study %}
+  <p>새 종합 평가 · 녹음 {{ pending_study.count }}개 · 거리 단위 실험 {{ pending_study.done }}/{{ pending_study.total }}건 저장됨. 집계가 완료되면 새 결과를 표시합니다.</p>
+  {% endif %}
+  {% if study %}
+  <p>{{ study.dataset }} · 테스트 녹음 {{ study.count }}개 · {{ study.labels|join(', ') }}</p>
+  {% if study.model %}<p>모델 {{ study.model }}</p>{% endif %}
+  <p>거리와 기준 SNR에 따른 LOFAR 재검출률, DEMON 원본 대비 변조 주파수 차이, AI Macro F1의 종합 실험 결과입니다.</p>
+  <img loading="lazy" src="{{ url_for('lab.evaluation_asset', study_id=study.id, filename='conditions.png') }}" alt="거리와 SNR에 따른 LOFAR 토널 재검출률, DEMON 변조 주파수 차이 및 AI Macro F1 비교 그래프">
+  <div class="robust-evaluation-table">
+  <table>
+    <thead><tr><th>거리 (m)</th><th>기준 SNR (dB)</th><th>실제 평균 SNR (dB)</th><th>LOFAR 재검출률</th><th>DEMON 차이 (Hz)</th><th>Macro F1</th></tr></thead>
+    <tbody>
+    {% for row in study.rows %}
+    <tr><td>{{ row.distance_m or '원본' }}</td><td>{{ row.target_snr_db or '—' }}</td>
+        <td>{{ '%.2f'|format(row.mean_actual_snr_db|float) if row.mean_actual_snr_db else '—' }}</td>
+        <td>{{ '%.1f'|format(100*(row.tonal_rate|float)) ~ '%' if row.tonal_rate else '—' }}</td>
+        <td>{{ '%.3f'|format(row.mean_difference_hz|float) if row.mean_difference_hz else '—' }}</td>
+        <td>{{ '%.3f'|format(row.macro_f1|float) if row.macro_f1 else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if study.changes %}
+  <h3>측정한 인접 조건 중 가장 큰 성능 저하</h3>
+  <ul>
+  {% for change in study.changes %}
+    <li>{{ change.label }} · {{ change.start }} → {{ change.end }} · {{ change.change }} {{ change.unit }} {{ change.direction }}</li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  <p>DEMON 차이는 실측 정답 대신 원본 검출 변조 주파수를 기준으로 합니다. Macro F1은 표시된 테스트 선종을 기준으로 집계합니다.</p>
+  <a href="{{ url_for('lab.evaluation_asset', study_id=study.id, filename='conditions.csv') }}">평가표 CSV</a>
+  {% else %}
+  <p>완료된 조건별 종합 평가가 없습니다.</p>
+  {% endif %}
+</section>
 {% endblock %}

@@ -93,7 +93,8 @@ def catalog(refresh=False):
                         raise ValueError('CSV에 path, dataset, class 또는 unified_label이 필요합니다.')
                     for row in reader:
                         relative = Path(row['path'].replace(chr(92), '/')).as_posix()
-                        overrides[relative] = {'dataset': row['dataset'], 'class': row[label]}
+                        overrides[relative] = {'dataset': row['dataset'], 'class': row[label],
+                                               'recording_id': row.get('recording_id')}
         items, skipped = [], 0
         if root.is_dir():
             for candidate in sorted(root.rglob('*')):
@@ -113,6 +114,7 @@ def catalog(refresh=False):
                     dataset = meta.get('dataset') or (parts[0] if len(parts) >= 3 else '미지정')
                     category = meta.get('class') or (parts[-2] if len(parts) >= 2 else '미지정')
                     items.append(dict(path=rel, name=candidate.name, dataset=dataset,
+                                      recording_id=meta.get('recording_id') or Path(rel).with_suffix('').as_posix(),
                                       **{'class': category}, duration=round(info.duration, 6),
                                       sample_rate=info.samplerate, channels=info.channels))
                 except (RuntimeError, OSError, ValueError):

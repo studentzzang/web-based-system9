@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 import yaml
+from data_io.project_config import project_settings
 
 from dsp import demon
 from dsp.explorer_spectrogram import read_mode_settings, lofar_chunk, stft_chunk
@@ -128,7 +129,7 @@ def main():
     mod_rows, duration = modulation_examples(dsp_cfg)
     rows += mod_rows + loss_examples() + snr_examples(cfg, dsp_cfg, lofar)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    out = ROOT/"runs"/"numerical-validation"/stamp
+    out = project_settings()["runs_root"]/"numerical-validation"/stamp
     out.mkdir(parents=True)
     settings = dict(stft=stft_cfg, lofar=lofar, demon=dsp_cfg,
                     robustness=cfg, modulation_test_duration_sec=duration,

@@ -1,0 +1,7 @@
+dataset: VTUAD
+paths:
+  wav_root: data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000
+  catalog_csv: data/catalog.csv
+  ais_csv: data/ais_clean.csv
+  runs_root: runs
+  simulator_config: configs/simulator.yaml

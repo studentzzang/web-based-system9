@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from werkzeug.serving import make_server
+from data_io.project_config import project_settings
 from web.app import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +23,7 @@ def main():
     parser.add_argument("recordings", nargs="*", default=["vessel/0.wav", "background/6.wav"])
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    out = ROOT / "runs" / "explorer" / f"performance-{stamp}"
+    out = project_settings()["runs_root"] / "explorer" / f"performance-{stamp}"
     out.mkdir(parents=True)
     app.config["EXPLORER_LOG_ROOT"] = str(out / "logs")
     client = app.test_client()
@@ -50,7 +51,7 @@ def main():
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
     try:
-        with TemporaryDirectory() as profile:
+        with TemporaryDirectory(ignore_cleanup_errors=True) as profile:
             process = subprocess.Popen([
                 str(args.edge), "--headless=new", "--disable-gpu", "--remote-debugging-port=0",
                 f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",

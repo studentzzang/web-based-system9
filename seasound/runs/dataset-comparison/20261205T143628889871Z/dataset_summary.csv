@@ -1,0 +1,9 @@
+﻿dataset,vessel_class,n,detected,median_tonal_hz,low_band_power_fraction,spectrum_peak_hz
+VTUAD,Cargo,15,15,72.0,0.3371906709593169,28.0
+DeepShip,Cargo,12,12,71.5,0.685828158882057,63.0
+VTUAD,Passenger,10,10,65.0,0.4482496691749803,46.0
+DeepShip,Passenger,20,20,44.0,0.4503768245482682,89.0
+VTUAD,Tanker,1,1,18.0,0.5846954340842765,18.0
+DeepShip,Tanker,28,27,35.0,0.8068801320878987,52.0
+VTUAD,Tug/Work,30,30,79.5,0.25303686239050277,28.0
+DeepShip,Tug/Work,3,3,437.0,0.4844178361398763,35.0

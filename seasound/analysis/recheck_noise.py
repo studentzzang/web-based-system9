@@ -8,7 +8,7 @@ import torch
 import yaml
 
 from analysis.robustness_conditions import ROOT
-from data_io.loader import WAV_ROOT
+from data_io.project_config import project_settings
 from dsp.explorer_spectrogram import read_mode_settings
 from ml.infer import AudioClassifier
 from robustness.experiment import run
@@ -28,7 +28,7 @@ def main(directory, recording_id):
     torch.set_num_threads(2)
     clf = AudioClassifier(settings["model"]["model_path"], settings["model"]["device"])
     with TemporaryDirectory(dir=directory) as temp:
-        result = run(WAV_ROOT/recording["path"], sorted((ROOT/cfg["noise_root"]).glob(cfg["noise_pattern"])),
+        result = run(Path(settings.get("wav_root", project_settings()["wav_root"]))/recording["path"], sorted((ROOT/cfg["noise_root"]).glob(cfg["noise_pattern"])),
                      distance, cfg, settings["demon"], Path(temp), clf,
                      lofar=read_mode_settings("lofar", settings))
     result.update(recording_id=recording_id, truth=recording["unified_label"], experiment=cfg,
