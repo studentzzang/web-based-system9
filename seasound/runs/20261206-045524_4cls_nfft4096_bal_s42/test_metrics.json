@@ -1,0 +1,128 @@
+{
+  "best_epoch": 2,
+  "loss": 1.0261210716747338,
+  "segment": {
+    "accuracy": 0.5261378413524057,
+    "macro_f1": 0.5400991555706119,
+    "macro_f1_all_classes": 0.5400991555706119,
+    "classes_missing": [],
+    "per_class": [
+      {
+        "class": "Background",
+        "precision": 0.5232447817836812,
+        "recall": 0.42260536398467435,
+        "f1": 0.4675710046629928,
+        "support": 2610
+      },
+      {
+        "class": "Cargo",
+        "precision": 0.40234023402340235,
+        "recall": 0.48586956521739133,
+        "f1": 0.4401772525849335,
+        "support": 920
+      },
+      {
+        "class": "Passenger",
+        "precision": 0.6551181102362205,
+        "recall": 0.734982332155477,
+        "f1": 0.6927560366361366,
+        "support": 566
+      },
+      {
+        "class": "Tug/Work",
+        "precision": 0.5422314911366006,
+        "recall": 0.5787423483583751,
+        "f1": 0.5598923283983849,
+        "support": 3594
+      }
+    ],
+    "confusion_matrix": [
+      [
+        1103,
+        94,
+        0,
+        1413
+      ],
+      [
+        143,
+        447,
+        69,
+        261
+      ],
+      [
+        46,
+        22,
+        416,
+        82
+      ],
+      [
+        816,
+        548,
+        150,
+        2080
+      ]
+    ]
+  },
+  "recording": {
+    "accuracy": 0.6885245901639344,
+    "macro_f1": 0.6447361325115564,
+    "macro_f1_all_classes": 0.6447361325115564,
+    "classes_missing": [],
+    "per_class": [
+      {
+        "class": "Background",
+        "precision": 0.3,
+        "recall": 0.5,
+        "f1": 0.375,
+        "support": 6
+      },
+      {
+        "class": "Cargo",
+        "precision": 0.8,
+        "recall": 0.5333333333333333,
+        "f1": 0.64,
+        "support": 15
+      },
+      {
+        "class": "Passenger",
+        "precision": 0.75,
+        "recall": 0.9,
+        "f1": 0.8181818181818182,
+        "support": 10
+      },
+      {
+        "class": "Tug/Work",
+        "precision": 0.7586206896551724,
+        "recall": 0.7333333333333333,
+        "f1": 0.7457627118644068,
+        "support": 30
+      }
+    ],
+    "confusion_matrix": [
+      [
+        3,
+        0,
+        0,
+        3
+      ],
+      [
+        2,
+        8,
+        1,
+        4
+      ],
+      [
+        1,
+        0,
+        9,
+        0
+      ],
+      [
+        4,
+        2,
+        2,
+        22
+      ]
+    ]
+  }
+}

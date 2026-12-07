@@ -1,0 +1,128 @@
+{
+  "best_epoch": 11,
+  "loss": 2.5279010315780406,
+  "segment": {
+    "accuracy": 0.621403017576606,
+    "macro_f1": 0.5967646920274432,
+    "macro_f1_all_classes": 0.5967646920274432,
+    "classes_missing": [],
+    "per_class": [
+      {
+        "class": "Background",
+        "precision": 0.7662253793994188,
+        "recall": 0.545016077170418,
+        "f1": 0.6369614816803114,
+        "support": 4354
+      },
+      {
+        "class": "Cargo",
+        "precision": 0.3590203106332139,
+        "recall": 0.38924870466321243,
+        "f1": 0.3735239279055314,
+        "support": 1544
+      },
+      {
+        "class": "Passenger",
+        "precision": 0.6124260355029586,
+        "recall": 0.871578947368421,
+        "f1": 0.7193744569939183,
+        "support": 950
+      },
+      {
+        "class": "Tug/Work",
+        "precision": 0.621826280623608,
+        "recall": 0.6968386023294509,
+        "f1": 0.6571989015300118,
+        "support": 6010
+      }
+    ],
+    "confusion_matrix": [
+      [
+        2373,
+        40,
+        18,
+        1923
+      ],
+      [
+        117,
+        601,
+        301,
+        525
+      ],
+      [
+        9,
+        14,
+        828,
+        99
+      ],
+      [
+        598,
+        1019,
+        205,
+        4188
+      ]
+    ]
+  },
+  "recording": {
+    "accuracy": 0.7049180327868853,
+    "macro_f1": 0.6572709574656362,
+    "macro_f1_all_classes": 0.6572709574656362,
+    "classes_missing": [],
+    "per_class": [
+      {
+        "class": "Background",
+        "precision": 0.75,
+        "recall": 0.5,
+        "f1": 0.6,
+        "support": 6
+      },
+      {
+        "class": "Cargo",
+        "precision": 0.625,
+        "recall": 0.3333333333333333,
+        "f1": 0.43478260869565216,
+        "support": 15
+      },
+      {
+        "class": "Passenger",
+        "precision": 0.75,
+        "recall": 0.9,
+        "f1": 0.8181818181818182,
+        "support": 10
+      },
+      {
+        "class": "Tug/Work",
+        "precision": 0.7027027027027027,
+        "recall": 0.8666666666666667,
+        "f1": 0.7761194029850746,
+        "support": 30
+      }
+    ],
+    "confusion_matrix": [
+      [
+        3,
+        0,
+        0,
+        3
+      ],
+      [
+        1,
+        5,
+        2,
+        7
+      ],
+      [
+        0,
+        0,
+        9,
+        1
+      ],
+      [
+        0,
+        3,
+        1,
+        26
+      ]
+    ]
+  }
+}

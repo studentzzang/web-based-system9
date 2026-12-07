@@ -35,6 +35,7 @@ from logging_utils.logger import JsonlLogger, env_info, make_run_id
 from ml.dataset import SegmentDataset
 from ml.metrics import recording_level, report
 from ml.model import build_resnet18
+from ml.sampling import RecordingBalancedSampler, effective_label_counts
 
 
 def seed_everything(seed, deterministic):
@@ -87,6 +88,8 @@ def main():
     ap.add_argument("--config", type=Path, default=Path("configs/train.yaml"))
     ap.add_argument("--seed", type=int, default=None, help="설정 파일의 seed 덮어쓰기")
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--feature-dir", default=None,
+                    help="설정 파일의 data.feature_dir 덮어쓰기 (전처리 비교 실험용)")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
@@ -94,6 +97,8 @@ def main():
         cfg["seed"] = args.seed
     if args.tag:
         cfg["tag"] = args.tag
+    if args.feature_dir:
+        cfg["data"]["feature_dir"] = args.feature_dir
     seed, tc = int(cfg["seed"]), cfg["train"]
     seed_everything(seed, tc.get("deterministic", True))
 
@@ -139,9 +144,21 @@ def main():
     g.manual_seed(seed)
     common = dict(num_workers=nw, pin_memory=device.type == "cuda",
                   worker_init_fn=worker_init_fn, persistent_workers=nw > 0)
+    # 학습 샘플링: "segment" = 세그먼트 전체를 섞음 (기본), "recording_balanced" = 녹음마다 같은 개수
+    sampling = tc.get("sampling", "segment")
+    per_rec = int(tc.get("segments_per_recording", 32))
+    if sampling == "recording_balanced":
+        train_sampler = RecordingBalancedSampler(datasets["train"].rec_ids, per_rec, seed)
+        train_loader = DataLoader(datasets["train"], batch_size=tc["batch_size"],
+                                  sampler=train_sampler, drop_last=True, **common)
+    elif sampling == "segment":
+        train_sampler = None
+        train_loader = DataLoader(datasets["train"], batch_size=tc["batch_size"], shuffle=True,
+                                  drop_last=True, generator=g, **common)
+    else:
+        raise ValueError(f"알 수 없는 sampling: {sampling}")
     loaders = {
-        "train": DataLoader(datasets["train"], batch_size=tc["batch_size"], shuffle=True,
-                            drop_last=True, generator=g, **common),
+        "train": train_loader,
         "val": DataLoader(datasets["val"], batch_size=tc["batch_size"], shuffle=False, **common),
         "test": DataLoader(datasets["test"], batch_size=tc["batch_size"], shuffle=False, **common),
     }
@@ -149,7 +166,11 @@ def main():
     # ---- 모델 ----
     model = build_resnet18(len(class_names), cfg["model"].get("pretrained", True)).to(device)
     power = float(tc.get("class_weight_power", 0.0))
-    seg_counts = np.bincount(datasets["train"].labels, minlength=len(class_names)).astype(np.float64)
+    if sampling == "recording_balanced":
+        seg_counts = effective_label_counts(datasets["train"].labels, datasets["train"].rec_ids,
+                                            per_rec, len(class_names))
+    else:
+        seg_counts = np.bincount(datasets["train"].labels, minlength=len(class_names)).astype(np.float64)
     if power > 0:
         w = np.where(seg_counts > 0, (1.0 / np.maximum(seg_counts, 1.0)) ** power, 0.0)
         w = w * (len(w) / max(w.sum(), 1e-12))
@@ -158,7 +179,16 @@ def main():
         w, weight = np.ones(len(class_names)), None
     logger.log("class_weights", train_segment_counts=seg_counts.astype(int).tolist(),
                weights=[round(float(v), 4) for v in w])
-    criterion = nn.CrossEntropyLoss(weight=weight)
+    label_smoothing = float(tc.get("label_smoothing", 0.0))
+    mixup_alpha = float(tc.get("mixup_alpha", 0.0))
+    train_criterion = nn.CrossEntropyLoss(weight=weight, label_smoothing=label_smoothing)
+    criterion = nn.CrossEntropyLoss(weight=weight)  # 검증·테스트용 (smoothing 없이, 실험 간 비교 가능)
+    mix_rng = np.random.default_rng([seed, 7])
+    logger.log("train_options", sampling=sampling, segments_per_recording=per_rec,
+               train_samples_per_epoch=len(train_loader) * tc["batch_size"],
+               mixup_alpha=mixup_alpha, label_smoothing=label_smoothing)
+    print(f"[info] sampling={sampling} (per_rec={per_rec}) mixup={mixup_alpha} "
+          f"label_smoothing={label_smoothing} train_batches/epoch={len(train_loader)}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=tc["epochs"])
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -171,13 +201,23 @@ def main():
     for epoch in range(1, tc["epochs"] + 1):
         t0 = time.time()
         model.train()
+        if train_sampler is not None:
+            train_sampler.set_epoch(epoch)
         loss_sum, correct, seen = 0.0, 0, 0
         for x, y, _ in loaders["train"]:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
+            if mixup_alpha > 0:
+                # mixup: 두 세그먼트를 섞어 입력·정답을 함께 섞음 -> 개별 녹음 외우기 방지
+                lam = float(mix_rng.beta(mixup_alpha, mixup_alpha))
+                perm = torch.from_numpy(mix_rng.permutation(x.size(0))).to(device)
+                x = lam * x + (1.0 - lam) * x[perm]
+                y_b = y[perm]
             with torch.autocast(device_type=device.type, enabled=amp):
                 logits = model(x)
-                loss = criterion(logits.float(), y)
+                loss = train_criterion(logits.float(), y)
+                if mixup_alpha > 0:
+                    loss = lam * loss + (1.0 - lam) * train_criterion(logits.float(), y_b)
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
