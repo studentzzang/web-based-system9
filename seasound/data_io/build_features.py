@@ -61,9 +61,8 @@ def main():
     print(f"[info] feature_id={feature_id}  out={out_dir}")
 
     wav_root = Path(cfg.get("wav_root", "data/vtuad_wav"))
-    if not (wav_root / "vessel").is_dir() and not (wav_root / "background").is_dir():
+    if not wav_root.is_dir():
         raise SystemExit(f"[fail] WAV 폴더를 찾을 수 없습니다: {wav_root.resolve()}\n"
-                         f"       그 안에 vessel/ 와 background/ 폴더가 있어야 합니다. "
                          f"configs/preprocess.yaml 의 wav_root 를 확인하세요.")
     seg_cfg, mel_cfg = cfg["segment"], cfg["logmel"]
     target_sr = int(cfg["target_sr"])
@@ -79,8 +78,7 @@ def main():
         info = dict(base, orig_sr=None, target_sr=None, requested_target_sr=target_sr, n_segments=None)
         stage = "load"
         try:
-            audio, orig_sr = load_wav(r.path, vessel_root=wav_root / "vessel",
-                                      background_root=wav_root / "background")
+            audio, orig_sr = load_wav(r.path, wav_root=wav_root)
             info["orig_sr"] = orig_sr
             stage = "resample"
             orig_duration = len(audio) / orig_sr

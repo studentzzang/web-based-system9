@@ -3,13 +3,14 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 import soundfile as sf
+from data_io.project_config import project_settings
 
 
 # SeaSound 프로젝트 루트 경로
 root = Path(__file__).resolve().parent.parent
 
 # 실제 WAV 파일이 저장된 폴더   
-WAV_ROOT = root / "data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000"
+WAV_ROOT = project_settings()["wav_root"]
 vessel_root = WAV_ROOT / "vessel"
 background_root = WAV_ROOT / "background"
 
@@ -19,27 +20,30 @@ def load_wav(
     background_root: str | Path = background_root,
     start_sec: float = 0.0,
     duration_sec: float | None = None,
+    *,
+    wav_root: str | Path | None = None,
 ) -> tuple[np.ndarray, int]:
 
     # 1. catalog.csv의 상대 경로 확인
     relative = PurePosixPath(path.replace("\\", "/"))
 
-    if len(relative.parts) != 2 or relative.suffix.lower() != ".wav":
+    if (relative.is_absolute() or ".." in relative.parts or ":" in str(relative)
+            or relative.suffix.lower() != ".wav"):
         raise ValueError(f"잘못된 WAV 경로: {path}")
-
-    folder, filename = relative.parts
-
-    # 2. 실제 WAV 폴더 선택
-    if folder == "vessel":
-        selected_root = Path(vessel_root).resolve(strict=True)
-
-    elif folder == "background":
-        selected_root = Path(background_root).resolve(strict=True)
-
+    if wav_root is not None:
+        selected_root = Path(wav_root).resolve(strict=True)
+        file_path = (selected_root / relative).resolve(strict=True)
     else:
-        raise ValueError(f"알 수 없는 폴더: {folder}")
-
-    file_path = (selected_root / filename).resolve(strict=True)
+        if len(relative.parts) != 2:
+            raise ValueError(f"잘못된 WAV 경로: {path}")
+        folder, filename = relative.parts
+        if folder == "vessel":
+            selected_root = Path(vessel_root).resolve(strict=True)
+        elif folder == "background":
+            selected_root = Path(background_root).resolve(strict=True)
+        else:
+            raise ValueError(f"알 수 없는 폴더: {folder}")
+        file_path = (selected_root / filename).resolve(strict=True)
 
     if not file_path.is_relative_to(selected_root):
         raise ValueError("데이터 폴더 밖의 파일은 읽을 수 없습니다.")

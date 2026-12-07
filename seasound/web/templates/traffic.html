@@ -6,12 +6,15 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
 <script src="{{ url_for('static', filename='traffic.js') }}" defer></script>
+<script src="{{ url_for('static', filename='traffic_runs.js') }}" defer></script>
 {% endblock %}
 {% block content %}
 <div class="traffic-page" id="traffic-root"
      data-meta-url="{{ url_for('traffic_data.metadata') }}"
      data-positions-url="{{ url_for('traffic_data.positions') }}"
-     data-track-url-template="{{ url_for('traffic_data.track', mmsi='MMSI_PLACEHOLDER') }}">
+     data-track-url-template="{{ url_for('traffic_data.track', mmsi='MMSI_PLACEHOLDER') }}"
+     data-runs-url="{{ url_for('traffic_data.runs') }}"
+     data-run-url-template="{{ url_for('traffic_data.saved_snapshot', run_id='ID_PLACEHOLDER') }}">
   <div class="traffic-intro">
     <p>실제 AIS 위치 기록에서 선박의 이동을 확인합니다. 시간을 움직이거나 선종을 고른 뒤 지도에서 선박을 선택하세요.</p>
     <span class="tag" id="traffic-date">데이터 확인 중</span>
@@ -71,6 +74,20 @@
       </div>
     </aside>
   </div>
+
+  <section class="panel traffic-runs-panel" aria-labelledby="traffic-runs-heading">
+    <h2 id="traffic-runs-heading">지도 상태 저장 · 비교</h2>
+    <p>선택 시각의 지도 설정과 선박 위치·침로·항적을 함께 보관합니다.</p>
+    <div class="traffic-runs-actions">
+      <button id="traffic-save" type="button" disabled>현재 상태 저장</button>
+      <label>실험 A <select id="traffic-run-a"><option value="">기록 선택</option></select></label>
+      <button id="traffic-load" type="button" disabled>선택 기록 불러오기</button>
+      <label>실험 B <select id="traffic-run-b"><option value="">기록 선택</option></select></label>
+      <button id="traffic-compare" type="button" disabled>두 기록 비교</button>
+    </div>
+    <p id="traffic-runs-status" role="status" aria-live="polite">저장된 기록을 확인하는 중입니다.</p>
+    <div id="traffic-comparison" class="traffic-comparison" hidden></div>
+  </section>
 
   <p class="traffic-source">출처: <a href="https://marinecadastre.gov/ais/" target="_blank" rel="noopener noreferrer">NOAA Marine Cadastre AIS</a>.
     이 화면은 과거 AIS 위치 기록을 재생합니다. 녹음 파일의 선박과 항적을 1:1로 연결하지 않습니다.

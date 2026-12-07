@@ -6,6 +6,23 @@ stft:
   window: hann
   center: false
 
+logmel:
+  target_rate_hz: 16000
+  n_fft: 1024
+  hop_length: 320
+  n_mels: 128
+  fmin: 10
+  fmax: 8000
+  ref: 1.0
+  amin: 1.0e-30
+  top_db: null
+
+lofar:
+  target_rate_hz: 2000
+  n_fft: 2000
+  hop_length: 500
+  max_frequency_hz: 500
+
 demon:
   # Hz. Bands are clipped to the WAV Nyquist frequency.
   carrier_bands_hz: [[0, 500], [500, 1000], [1000, 2000], [2000, 4000], [4000, 8000]]

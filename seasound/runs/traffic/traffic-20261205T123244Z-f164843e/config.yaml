@@ -1,0 +1,20 @@
+ais_csv: C:\Users\jhp31\OneDrive\바탕 화면\web-team-project\web-based-system9\seasound\data\ais_clean.csv
+ais_sha256: 00123def06639d66c7d3a9cbb53ad814b6cc9af8dc3eb4937620ffb327af575a
+at_utc: '2026-06-30T14:08:00Z'
+class_filter: ''
+map:
+  lat: 37.61423141542417
+  lon: -122.89581298828126
+  zoom: 9.0
+module: traffic
+playback_speed: 4
+selected_mmsi: '413848000'
+traffic_settings:
+  ais_csv: data/ais_clean.csv
+  bounds:
+    lat_max: 38.25
+    lat_min: 37.3
+    lon_max: -121.6
+    lon_min: -123.2
+  date_utc: '2026-06-30'
+  source_url: https://noaaocm.blob.core.windows.net/ais/csv2/csv2026/ais-2026-06-30.csv.zst

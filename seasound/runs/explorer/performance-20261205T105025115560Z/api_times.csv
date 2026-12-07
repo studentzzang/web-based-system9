@@ -1,0 +1,17 @@
+﻿path,mode,attempt,api_sec,display_cache_hit,bytes
+vessel/0.wav,stft,prepare,0.1637199000106193,True,4257013
+vessel/0.wav,stft,cached,0.16452590003609657,True,4257013
+vessel/0.wav,logmel,prepare,0.02509700000518933,True,535790
+vessel/0.wav,logmel,cached,0.022026299964636564,True,535790
+vessel/0.wav,lofar,prepare,0.07486799999605864,True,2082201
+vessel/0.wav,lofar,cached,0.08536860003368929,True,2082201
+vessel/0.wav,demon,prepare,0.012887399992905557,True,110877
+vessel/0.wav,demon,cached,0.008813799999188632,True,110877
+background/6.wav,stft,prepare,0.1526441000169143,True,4257747
+background/6.wav,stft,cached,0.1657058999990113,True,4257747
+background/6.wav,logmel,prepare,0.02389100001892075,True,535757
+background/6.wav,logmel,cached,0.025077899976167828,True,535757
+background/6.wav,lofar,prepare,0.0781624999945052,True,2082075
+background/6.wav,lofar,cached,0.08085760002722964,True,2082075
+background/6.wav,demon,prepare,0.03151619998971,True,753713
+background/6.wav,demon,cached,0.033484400017187,True,753713

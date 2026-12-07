@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='experiments.css') }}">
+{% endblock %}
+{% macro comparison_table(rows, title) %}
+{% if rows %}
+<h3>{{ title }}</h3>
+<div class="experiment-scroll">
+  <table class="experiment-table">
+    <thead><tr><th scope="col">항목</th><th scope="col">실험 A</th><th scope="col">실험 B</th><th scope="col">차이 (B − A)</th></tr></thead>
+    <tbody>
+      {% for label, left, right, delta, different in rows %}
+      <tr{% if different and a and b %} class="experiment-difference"{% endif %}><th scope="row">{{ label }}</th><td>{{ left }}</td><td>{{ right }}</td><td>{{ delta or ('다름' if different and a and b else '—') }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<p class="experiment-intro">모듈별 저장 기록을 찾아 같은 유형의 두 실험을 선택하세요.</p>
+<nav class="experiment-modules" aria-label="실험 모듈">
+  {% for key, item in modules.items() %}
+  <a href="{{ url_for('experiments.index', module=key) }}" class="{{ 'active' if module == key else '' }}" {% if module == key %}aria-current="page"{% endif %}>{{ item[0] }}</a>
+  {% endfor %}
+</nav>
+<section class="panel experiment-panel" aria-label="실험 목록">
+  <div class="experiment-heading"><h2>{{ module_label }} 실험 목록</h2><span class="tag">{{ runs|length }}건</span></div>
+  <form method="get" class="experiment-filters">
+    <input type="hidden" name="module" value="{{ module }}">
+    <label>실험 유형<select name="kind" onchange="this.form.submit()">
+      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>실험 검색<input type="search" name="q" value="{{ query }}" placeholder="실험 ID 또는 녹음 이름"></label>
+    <button type="submit">조회</button>
+  </form>
+  {% if visible %}
+  <div class="experiment-scroll">
+    <table class="experiment-table experiment-list">
+      <thead><tr><th scope="col">실험 / 기록 ID</th><th scope="col">내용</th><th scope="col">기록 시각</th><th scope="col">선택</th></tr></thead>
+      <tbody>
+      {% for r in visible %}
+      <tr><td class="experiment-id">{{ r.key }}</td><td>{{ r.title }}</td><td>{{ r.timestamp or '—' }}</td>
+        <td class="experiment-actions">
+          <a href="{{ url_for('experiments.index', module=module, kind=kind, q=query, p=current_page, a=r.key, b=b.key if b and b.key != r.key else '') }}#experiment-comparison">A</a>
+          <a href="{{ url_for('experiments.index', module=module, kind=kind, q=query, p=current_page, a=a.key if a and a.key != r.key else '', b=r.key) }}#experiment-comparison">B</a>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="experiment-pagination">
+    {% if current_page > 1 %}<a href="{{ url_for('experiments.index', module=module, kind=kind, q=query, p=current_page-1, a=a.key if a else '', b=b.key if b else '') }}">이전</a>{% endif %}
+    <span>{{ current_page }} / {{ pages }} 페이지</span>
+    {% if current_page < pages %}<a href="{{ url_for('experiments.index', module=module, kind=kind, q=query, p=current_page+1, a=a.key if a else '', b=b.key if b else '') }}">다음</a>{% endif %}
+  </div>
+  {% else %}
+  <p class="experiment-empty">해당 유형에 저장된 기록이 없습니다. 다른 유형을 선택하거나 해당 모듈에서 실험을 실행하세요.</p>
+  {% endif %}
+</section>
+{% if runs %}
+<section id="experiment-comparison" class="panel experiment-panel" aria-label="실험 결과 비교">
+  <h2>두 실험 결과 비교</h2>
+  <form method="get" action="{{ url_for('experiments.index') }}#experiment-comparison" class="experiment-filters experiment-selects">
+    <input type="hidden" name="module" value="{{ module }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="q" value="{{ query }}">
+    {% for slot, selected in [('a', a), ('b', b)] %}
+    <label>실험 {{ slot|upper }}<select name="{{ slot }}"><option value="">선택하세요</option>
+      {% for r in runs %}<option value="{{ r.key }}" {% if selected and selected.key == r.key %}selected{% endif %}>{{ r.title }} · {{ r.key }}</option>{% endfor %}
+    </select></label>
+    {% endfor %}
+    <button type="submit">비교</button>
+  </form>
+  {% if error %}<p class="experiment-error" role="alert">{{ error }}</p>{% endif %}
+  {% if different_cohorts %}<p class="experiment-note">두 종합 평가의 녹음 목록이 다릅니다. 표본 구성의 차이도 성능 수치에 영향을 줄 수 있습니다.</p>{% endif %}
+  {% if a or b %}
+  {{ comparison_table(summary, '주요 결과') }}
+  {{ comparison_table(conditions, '조건별 결과') }}
+  {% if a and b %}
+    {% if changed_settings %}{{ comparison_table(changed_settings, '변경된 설정') }}
+    {% else %}<p class="experiment-note">기록된 설정이 같습니다.</p>{% endif %}
+  {% endif %}
+  <h3>실행 설정 및 근거 파일</h3>
+  <div class="experiment-pair">
+    {% for slot, run, config_text in [('A', a, configs[0]), ('B', b, configs[1])] %}
+    <article class="experiment-detail">
+      <h4>실험 {{ slot }}</h4>
+      {% if run %}
+      <p class="experiment-id">{{ run.key }}</p>
+      {% if module == 'robustness' and kind == 'single' %}
+      <p><a href="{{ url_for('lab.robustness', run=run.key) }}">원본·열화 신호 시각화 열기 →</a></p>
+      {% endif %}
+      <details><summary>설정 내용 보기</summary><pre>{{ config_text or '저장된 설정이 없습니다.' }}</pre></details>
+      <ul class="experiment-files">
+        {% for name in run.files %}
+        <li><a href="{{ url_for('experiments.asset', filename=name, module=module, kind=kind, run=run.key) }}" target="_blank" rel="noopener">{{ name }}</a></li>
+        {% endfor %}
+      </ul>
+      {% if 'conditions.png' in run.files %}
+      <img class="experiment-graph" alt="조건별 종합 평가 그래프" loading="lazy" src="{{ url_for('experiments.asset', filename='conditions.png', module=module, kind=kind, run=run.key) }}">
+      {% endif %}
+      {% if 'preview.wav' in run.files %}
+      <audio controls preload="none" src="{{ url_for('experiments.asset', filename='preview.wav', module=module, kind=kind, run=run.key) }}"></audio>
+      {% endif %}
+      {% else %}<p class="experiment-empty">선택된 기록 없음</p>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% if kind in ('metrics', 'spectrogram', 'inference') %}
+<p class="experiment-note">실험별 폴더의 설정·로그·결과를 조회합니다. 이전 방식으로 저장된 JSONL은 개별 행을 표시하고 해당 원본 로그를 연결합니다.</p>
+{% endif %}
+{% if module == 'robustness' %}
+<p class="experiment-note">DEMON 차이는 원본 검출 변조 주파수와의 차이입니다. Macro F1은 같은 테스트 클래스와 평가 대상일 때 직접 비교할 수 있습니다.</p>
+{% endif %}
+{% endblock %}

@@ -9,6 +9,7 @@ from scipy.signal import stft
 from data_io.preprocess import resample_audio
 from dsp import demon
 from dsp.stft import compute_stft
+from dsp.stft_cache import load_config
 
 
 BLOCK_SECONDS = 20
@@ -20,16 +21,36 @@ MODE_PARAMETERS = {
 
 
 
-def mode_hop(mode):
-    options = MODE_PARAMETERS[mode]
+def read_mode_settings(mode, config=None):
+    """Read the current settings, with legacy defaults for older saved runs."""
+    config = load_config() if config is None else config
+    options = {**MODE_PARAMETERS[mode], **config.get(mode, {})}
+    rate, n_fft, hop = (options[k] for k in ("target_rate_hz", "n_fft", "hop_length"))
+    if any(type(v) is not int or v <= 0 for v in (rate, n_fft, hop)) or hop > n_fft:
+        raise ValueError(f"잘못된 {mode} 샘플링레이트 또는 FFT 설정입니다.")
+    if mode == "lofar":
+        maximum = options["max_frequency_hz"]
+        if not 10 < maximum <= rate / 2 or math.floor(min(500, maximum) * n_fft / rate) - math.ceil(10 * n_fft / rate) < 1:
+            raise ValueError("LOFAR에는 10~500 Hz 범위에 최소 두 개의 주파수 빈이 필요합니다.")
+    elif (type(options["n_mels"]) is not int or options["n_mels"] <= 0
+          or not 0 <= options["fmin"] < options["fmax"] <= rate / 2
+          or not math.isfinite(options["amin"]) or options["amin"] <= 0
+          or not isinstance(options["ref"], (int, float)) or not math.isfinite(options["ref"]) or options["ref"] <= 0
+          or (options["top_db"] is not None and options["top_db"] < 0)):
+        raise ValueError("잘못된 Log-Mel 설정입니다. 공통 파워 비교에는 양수인 고정 ref가 필요합니다.")
+    return options
+
+
+def mode_hop(mode, options=None):
+    options = read_mode_settings(mode) if options is None else options
     return options["hop_length"] / options["target_rate_hz"]
 
 
-def logmel_chunk(samples, rate):
+def logmel_chunk(samples, rate, options=None):
     import librosa
     from dsp.mel import logmel
 
-    opts = MODE_PARAMETERS["logmel"].copy()
+    opts = (read_mode_settings("logmel") if options is None else options).copy()
     mono, rate = resample_audio(samples, rate, target_rate=opts.pop("target_rate_hz"))
     levels = logmel(mono, rate, **opts)
     times = np.arange(levels.shape[1]) * opts["hop_length"] / rate
@@ -37,13 +58,14 @@ def logmel_chunk(samples, rate):
     return centers, times, levels
 
 
-def lofar_chunk(samples, rate):
-    opts = MODE_PARAMETERS["lofar"]
+def lofar_chunk(samples, rate, options=None):
+    opts = read_mode_settings("lofar") if options is None else options
     mono, rate = resample_audio(samples, rate, target_rate=opts["target_rate_hz"])
     mono = mono - mono.mean()
-    if len(mono) < rate:
-        mono = np.pad(mono, (0, rate - len(mono)))
-    f, t, z = stft(mono, fs=rate, nperseg=rate, noverlap=rate - opts["hop_length"])
+    n_fft = opts["n_fft"]
+    if len(mono) < n_fft:
+        mono = np.pad(mono, (0, n_fft - len(mono)))
+    f, t, z = stft(mono, fs=rate, nperseg=n_fft, noverlap=n_fft - opts["hop_length"])
     low = f <= opts["max_frequency_hz"]
     return f[low], t, power_db(np.abs(z[low]) ** 2)
 
@@ -60,9 +82,9 @@ def demon_chunk(samples, rate, cfg=None):
 
 
 MODES = {
-    "logmel": (logmel_chunk, mode_hop("logmel"), "mel_center_hz"),
-    "lofar": (lofar_chunk, mode_hop("lofar"), "frequency_hz"),
-    "demon": (demon_chunk, BLOCK_SECONDS, "modulation_hz"),
+    "logmel": (logmel_chunk, "mel_center_hz"),
+    "lofar": (lofar_chunk, "frequency_hz"),
+    "demon": (demon_chunk, "modulation_hz"),
 }
 
 
@@ -73,14 +95,21 @@ def stft_chunk(samples, rate, cfg):
     return f, t, power_db(power)
 
 
-def spectrogram_levels(path, mode, parameters=None, *, stage=None, demon_cfg=None, stft_cfg=None):
+def spectrogram_levels(path, mode, parameters=None, *, stage=None, demon_cfg=None, stft_cfg=None,
+                       analysis_cfg=None):
     """Return the display bins and their unnormalized dB levels."""
     if mode == "stft":
         transform = partial(stft_chunk, cfg=stft_cfg)
         hop = stft_cfg["stft"]["hop_length"] / stft_cfg["sample_rate"]
         axis = "frequency_hz"
     else:
-        transform, hop, axis = MODES[mode]
+        transform, axis = MODES[mode]
+        hop = BLOCK_SECONDS
+    options = None
+    if mode in MODE_PARAMETERS:
+        options = read_mode_settings(mode, analysis_cfg)
+        transform = partial(transform, options=options)
+        hop = mode_hop(mode, options)
     if mode == "demon":
         cfg = demon.read_settings() if demon_cfg is None else demon_cfg
         transform = partial(transform, cfg=cfg)
@@ -102,13 +131,14 @@ def spectrogram_levels(path, mode, parameters=None, *, stage=None, demon_cfg=Non
                 parameters.update(cfg, windows=len(windows), effective_bands_hz=[
                     [lo, min(hi, rate / 2)] for lo, hi in cfg["carrier_bands_hz"] if lo < rate / 2])
             elif mode in MODE_PARAMETERS:
-                parameters.update(MODE_PARAMETERS[mode])
+                parameters.update(options)
         time_sum = np.zeros(width)
         time_count = np.zeros(width, dtype=int)
         output = None
         for index, (first, last) in enumerate(windows):
-            begin = max(0, first - rate)
-            end = min(source.frames, last + rate)
+            context = rate if options is None else max(rate, math.ceil(rate * options["n_fft"] / (2 * options["target_rate_hz"])))
+            begin = max(0, first - context)
+            end = min(source.frames, last + context)
             if mode == "demon":
                 begin, end = first, last
             source.seek(begin)
@@ -142,8 +172,9 @@ def spectrogram_levels(path, mode, parameters=None, *, stage=None, demon_cfg=Non
     return duration, axis, frequencies, times, output[:, populated]
 
 
-def recording_spectrogram(path, mode, parameters=None, *, stage=None):
-    duration, axis, frequencies, times, output = spectrogram_levels(path, mode, parameters, stage=stage)
+def recording_spectrogram(path, mode, parameters=None, *, stage=None, demon_cfg=None, analysis_cfg=None):
+    duration, axis, frequencies, times, output = spectrogram_levels(
+        path, mode, parameters, stage=stage, demon_cfg=demon_cfg, analysis_cfg=analysis_cfg)
     peak = float(output.max())
     db = np.clip(output - peak, -120, 0) if peak > -299.99 else np.full_like(output, -120)
     return {

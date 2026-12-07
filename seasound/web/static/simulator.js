@@ -50,6 +50,7 @@
     url.searchParams.set('lat', receiver.lat.toFixed(6));
     url.searchParams.set('lon', receiver.lng.toFixed(6));
     url.searchParams.set('radius_km', ui.radius.value);
+    if (map) url.searchParams.set('map_zoom', map.getZoom());
     if (includeWindow) url.searchParams.set('window_minutes', ui.window.value);
     return url;
   }
@@ -241,6 +242,7 @@
       }
       currentSource = source;
       currentGain = gain;
+      window.dispatchEvent(new Event('sim-run-saved'));
       status(ui.audioStatus, currentScene.vessel_count
         ? `${buffer.duration.toFixed(0)}초 음향 반복 재생 · 반경 내 ${currentScene.vessel_count}척 반영`
         : '반경 안에 선박이 없어 무음이 재생됩니다.');
@@ -259,6 +261,7 @@
       audioContext ||= new Context();
       await audioContext.resume();
       listening = true;
+      window.dispatchEvent(new Event('sim-live-audio-start'));
       ui.listen.textContent = '■ 가상 청음 중지';
       refreshAudio();
     } catch (error) {
@@ -319,6 +322,7 @@
       for (const control of [ui.radius, ui.window, ui.listen, ui.play, ui.time]) control.disabled = false;
       updateClock();
       await loadScene();
+      window.dispatchEvent(new Event('sim-ready'));
     } catch (error) {
       status(ui.status, error.message, true);
     }
@@ -334,6 +338,34 @@
   ui.time.addEventListener('change', () => scheduleScene(true));
   ui.play.addEventListener('click', togglePlayback);
   ui.listen.addEventListener('click', toggleAudio);
+  window.SeaSimulator = {
+    saveUrl() { return queryUrl(root.dataset.runsUrl, true); },
+    stopListening() { if (listening) stopAudio(); },
+    restore(run) {
+      stopPlayback();
+      stopAudio();
+      clearTimeout(debounceTimer);
+      if (sceneRequest) sceneRequest.abort();
+      sceneEpoch++;
+      const config = run.config.web;
+      const minutes = Math.round((Date.parse(config.at_utc) - Date.parse(metadata.start_utc)) / 60000);
+      ui.time.value = String(Math.max(0, Math.min(Number(ui.time.max), minutes)));
+      ui.radius.value = String(config.radius_km);
+      ui.radiusValue.textContent = `${Number(config.radius_km).toFixed(1)} km`;
+      ui.window.value = String(config.window_minutes);
+      radiusCircle.setRadius(Number(config.radius_km) * 1000);
+      receiver = L.latLng(config.receiver.lat, config.receiver.lon);
+      receiverMarker.setLatLng(receiver);
+      radiusCircle.setLatLng(receiver);
+      map.setView(receiver, config.map_zoom ?? 11);
+      ui.coordinates.textContent = `${receiver.lat.toFixed(5)}° N · ${Math.abs(receiver.lng).toFixed(5)}° ${receiver.lng < 0 ? 'W' : 'E'}`;
+      updateClock();
+      renderScene(run.result);
+      status(ui.status, run.source_matches
+        ? '저장된 수신 레벨과 선박 결과를 복원했습니다.'
+        : '저장된 결과를 복원했습니다. 현재 AIS CSV가 저장 당시와 다릅니다.', !run.source_matches);
+    },
+  };
   window.addEventListener('pagehide', () => { stopPlayback(); stopAudio(); });
   initialize();
 })();

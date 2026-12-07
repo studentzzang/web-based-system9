@@ -1,7 +1,8 @@
-"""One completion event per Explorer analysis request."""
+"""Save one experiment folder and completion event per Explorer analysis request."""
 import csv
+import json
 import os
-import threading
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -9,11 +10,11 @@ from functools import lru_cache, wraps
 from pathlib import Path, PureWindowsPath
 
 import soundfile as sf
+import yaml
 from flask import current_app, g, request
 
 from logging_utils.logger import JsonlLogger
 
-_lock = threading.Lock()
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "runs/explorer"
 
 
@@ -43,17 +44,46 @@ def _identity():
     return name, path.with_suffix("").as_posix(), "path"
 
 
+def save_analysis(root, run_id, response, **fields):
+    """Publish a complete folder only after the settings, log and result exist."""
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".pending-", dir=root) as temp:
+        directory = Path(temp)
+        log_path = directory / "analysis.jsonl"
+        JsonlLogger(log_path).log("analysis_finished", schema_version=1, run_id=run_id, **fields)
+        # The JSONL serializer already normalizes NumPy and Path values.
+        record = json.loads(log_path.read_text("utf8"))
+        settings = {key: record[key] for key in ("run_id", "request_id", "recording_id", "path",
+                    "kind", "scope", "methods", "parameters")}
+        settings["request"] = request.args.to_dict(flat=False)
+        for key, config_key in (("wav_root", "AUDIO_ROOT"), ("catalog_csv", "RECORDINGS_CSV")):
+            value = current_app.config.get(config_key)
+            settings[key] = str(value) if value is not None else None
+        (directory / "settings.yaml").write_text(yaml.safe_dump(settings, allow_unicode=True, sort_keys=False), "utf8")
+        if response is not None and response.is_json:
+            (directory / "result.json").write_bytes(response.get_data())
+        else:
+            (directory / "result.json").write_text(json.dumps({
+                "status": record["status"], "http_status": record["http_status"], "error": record["error"]
+            }, ensure_ascii=False) + "\n", "utf8")
+        os.replace(directory, root / run_id)
+
+
 def logged(kind, method):
     def decorate(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
             start = time.perf_counter()
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            request_id = uuid.uuid4().hex
+            run_id = f"analysis-{stamp}-{request_id[:8]}"
             g.analysis_params = {}
             g.analysis_methods = [method] if method else []
             g.analysis_result = {}
             g.analysis_stage = "request"
             status = 500
             error = None
+            response = None
             try:
                 response = current_app.make_response(view(*args, **kwargs))
                 status = response.status_code
@@ -86,10 +116,7 @@ def logged(kind, method):
                                  reason=None if rpm is not None else result.get("note", state),
                                  reference=result.get("rpm_reference"))
                     root = Path(current_app.config.get("EXPLORER_LOG_ROOT", DEFAULT_ROOT))
-                    day = datetime.now(timezone.utc).strftime("%Y%m%d")
-                    with _lock:
-                        JsonlLogger(root / f"analysis-{day}-{os.getpid()}.jsonl").log(
-                            "analysis_finished", schema_version=1, request_id=uuid.uuid4().hex,
+                    save_analysis(root, run_id, response, request_id=request_id,
                             recording_id=rid, id_source=origin, path=path, kind=kind,
                             scope=request.args.get("scope", "segment") if kind == "metrics" else None,
                             methods=g.analysis_methods, parameters=g.analysis_params, tonals=result.get("tonals"),

@@ -1,0 +1,16 @@
+{
+  "recordings": [
+    "vessel/0.wav",
+    "background/6.wav"
+  ],
+  "repeats": 2,
+  "threshold_sec": 2,
+  "modes": [
+    "stft",
+    "logmel",
+    "lofar",
+    "demon"
+  ],
+  "browser": "Edge headless, fresh Explorer page",
+  "http_browser_cache_disabled": true
+}

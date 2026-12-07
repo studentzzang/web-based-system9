@@ -1,0 +1,10 @@
+# Change this path to show another cleaned AIS CSV in Traffic Map.
+ais_csv: data/ais_clean.csv
+source_url: https://noaaocm.blob.core.windows.net/ais/csv2/csv2026/ais-2026-06-30.csv.zst
+# Source preprocessing settings for the current San Francisco Bay dataset.
+date_utc: '2026-06-30'
+bounds:
+  lat_min: 37.30
+  lat_max: 38.25
+  lon_min: -123.20
+  lon_max: -121.60

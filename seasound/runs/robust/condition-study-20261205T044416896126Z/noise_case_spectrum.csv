@@ -1,0 +1,3 @@
+﻿condition,actual_snr_db,group_low_hz,group_high_hz,group_ship_to_noise_db
+"5 km, original background",-14.317520349381837,52.0,53.0,-6.5198438940160255
+"5 km, reduced background",19.99999997627433,52.0,53.0,27.79767773069611

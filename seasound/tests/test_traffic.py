@@ -1,6 +1,7 @@
 """Traffic API behavior with a small, known AIS timeline."""
 
 import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +34,7 @@ class TrafficApiTests(unittest.TestCase):
             writer.writerows(rows)
         app = Flask(__name__)
         app.config["AIS_CSV"] = str(path)
+        app.config["SIMULATOR_RUNS_ROOT"] = str(Path(self.temp.name) / "runs")
         app.register_blueprint(traffic_bp)
         self.client = app.test_client()
 
@@ -60,6 +62,24 @@ class TrafficApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/traffic/positions?at=2026-06-30T00:10:00Z&class=Wrong").status_code, 400)
         self.assertEqual(self.client.get("/api/traffic/track/not-a-mmsi").status_code, 400)
         self.assertEqual(self.client.get("/api/traffic/track/111111111").status_code, 404)
+
+    def test_snapshot_save_load_and_list(self):
+        payload = {"at": "2026-06-30T00:10:00Z", "class": "Cargo",
+                   "selected_mmsi": "123456789", "center": {"lat": 37.8, "lon": -122.4},
+                   "zoom": 10, "playback_speed": 4}
+        saved = self.client.post("/api/traffic/runs", json=payload)
+        self.assertEqual(saved.status_code, 201)
+        run_id = saved.json["id"]
+        folder = Path(self.temp.name) / "runs" / "traffic" / run_id
+        self.assertTrue((folder / "config.yaml").is_file())
+        record = json.loads((folder / "traffic.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(record["vessels"][0]["cog_deg"], 91)
+        self.assertEqual(len(record["selected_track"]["points"]), 3)
+        self.assertEqual(self.client.get("/api/traffic/runs").json["runs"][0]["id"], run_id)
+        loaded = self.client.get(f"/api/traffic/runs/{run_id}")
+        self.assertTrue(loaded.json["source_matches"])
+        self.assertEqual(loaded.json["result"]["count"], 1)
+        self.assertEqual(self.client.get("/api/traffic/runs/../bad").status_code, 404)
 
 
 if __name__ == "__main__":

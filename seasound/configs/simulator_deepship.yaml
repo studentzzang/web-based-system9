@@ -1,0 +1,24 @@
+sample_dataset: DeepShip
+frequency_hz: 1000
+seed: 42
+minimum_distance_m: 100
+reference_speed_kn: 10
+speed_db_per_doubling: 3
+source_level_db:
+  Cargo: 160
+  Tanker: 164
+  Passenger: 157
+  Tug/Work: 154
+  Fishing: 148
+  Small craft: 145
+  Other: 148
+sample_paths:
+  Cargo: Cargo/103.wav
+  Tanker: Tanker/10.wav
+  Passenger: Passengership/1.wav
+  Tug/Work: Tug/40.wav
+audio:
+  seconds: 5
+  sample_rate_hz: 16000
+  reference_rl_db: 100
+  rms_at_reference: 0.08

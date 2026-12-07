@@ -9,3 +9,9 @@
 .robust-graphs figure { margin: 0; min-width: 0; }
 .robust-graphs img { display: block; width: 100%; height: clamp(100px, 20vw, 210px); background: #0f1946; color: white; }
 .robust-graphs figcaption { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.robust-evaluation { margin-top: 24px; padding: 18px; }
+.robust-evaluation img { display: block; width: 100%; height: auto; margin: 12px 0; }
+.robust-evaluation-table { overflow-x: auto; }
+.robust-evaluation table { width: 100%; border-collapse: collapse; }
+.robust-evaluation th, .robust-evaluation td { padding: 9px; text-align: right; border-bottom: 1px solid #dfe5e7; white-space: nowrap; }
+.robust-evaluation th { color: #52696a; }

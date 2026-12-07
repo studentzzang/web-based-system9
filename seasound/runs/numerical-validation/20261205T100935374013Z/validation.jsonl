@@ -1,0 +1,19 @@
+{"method": "STFT", "case": "50 Hz", "expected": 50, "actual": 46.875, "absolute_error": 3.125, "tolerance": 7.8125, "unit": "Hz", "passed": true}
+{"method": "LOFAR", "case": "50 Hz", "expected": 50, "actual": 50.0, "absolute_error": 0.0, "tolerance": 1.0, "unit": "Hz", "passed": true}
+{"method": "LOFAR tonal", "case": "50 Hz", "expected": 50, "actual": 50.0, "absolute_error": 0.0, "tolerance": 1.0, "unit": "Hz", "passed": true}
+{"method": "STFT", "case": "120 Hz", "expected": 120, "actual": 117.1875, "absolute_error": 2.8125, "tolerance": 7.8125, "unit": "Hz", "passed": true}
+{"method": "LOFAR", "case": "120 Hz", "expected": 120, "actual": 120.0, "absolute_error": 0.0, "tolerance": 1.0, "unit": "Hz", "passed": true}
+{"method": "LOFAR tonal", "case": "120 Hz", "expected": 120, "actual": 120.0, "absolute_error": 0.0, "tolerance": 1.0, "unit": "Hz", "passed": true}
+{"method": "DEMON", "case": "8 Hz", "expected": 8, "actual": 8.0, "absolute_error": 0.0, "tolerance": 0.1, "unit": "Hz", "passed": true}
+{"method": "RPM (known 4 blades)", "case": "8 Hz BPF", "expected": 120, "actual": 120.0, "absolute_error": 0.0, "tolerance": 0.2, "unit": "rpm", "passed": true}
+{"method": "DEMON", "case": "8.17 Hz", "expected": 8.17, "actual": 8.15, "absolute_error": 0.019999999999999574, "tolerance": 0.1, "unit": "Hz", "passed": true}
+{"method": "Transmission loss", "case": "100 m, 1000 Hz", "expected": 40.0069, "actual": 40.00690040904657, "absolute_error": 4.0904657083729035e-07, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "Transmission loss", "case": "1000 m, 1000 Hz", "expected": 60.069, "actual": 60.06900409046574, "absolute_error": 4.090465736794613e-06, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "Transmission loss", "case": "5000 m, 1000 Hz", "expected": 74.32440008672037, "actual": 74.32442053904907, "absolute_error": 2.045232869818392e-05, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "Relative loss", "case": "100 m to 5000 m", "expected": 34.31750008672037, "actual": 34.3175201300025, "absolute_error": 2.004328212734663e-05, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR mix", "case": "20 dB", "expected": 20, "actual": 19.99999979800815, "absolute_error": 2.0199184902480738e-07, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR exported WAV", "case": "20 dB", "expected": 20, "actual": 19.999942199444025, "absolute_error": 5.780055597526257e-05, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR mix", "case": "10 dB", "expected": 10, "actual": 10.00000000189646, "absolute_error": 1.89645987802578e-09, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR exported WAV", "case": "10 dB", "expected": 10, "actual": 9.999977298042065, "absolute_error": 2.270195793485641e-05, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR mix", "case": "0 dB", "expected": 0, "actual": -4.968320522884002e-08, "absolute_error": 4.968320522884002e-08, "tolerance": 0.1, "unit": "dB", "passed": true}
+{"method": "SNR exported WAV", "case": "0 dB", "expected": 0, "actual": 7.205234219844317e-06, "absolute_error": 7.205234219844317e-06, "tolerance": 0.1, "unit": "dB", "passed": true}

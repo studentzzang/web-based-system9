@@ -1,0 +1,84 @@
+{
+  "noise_file": "82__27_09_13_H3_lluvia.wav",
+  "noise_offset_samples": 342736,
+  "sample_rate": 32000,
+  "duration_sec": 119.0,
+  "reference_distance_m": 100,
+  "distance_m": 5000,
+  "loss_db": 34.3175201300025,
+  "playback_gain": 1.0,
+  "conditions": [
+    {
+      "index": 0,
+      "target_snr_db": null,
+      "actual_snr_db": null,
+      "expected_snr_at_distance_db": null,
+      "modulation_hz": 0.55,
+      "difference_hz": 0.0,
+      "tonal_group_hz": [
+        52.0,
+        53.0
+      ],
+      "redetected": 3,
+      "eligible": 3,
+      "tonal_rate": 1.0,
+      "classifier": {
+        "label": "Cargo",
+        "confidence": 0.9524,
+        "probabilities": {
+          "Background": 0.0001,
+          "Cargo": 0.9524,
+          "Passenger": 0.0454,
+          "Tug/Work": 0.0021
+        },
+        "n_segments": 46,
+        "duration_sec": 119.0,
+        "padded": false,
+        "elapsed_ms": 2469.8
+      }
+    },
+    {
+      "index": 1,
+      "target_snr_db": 54.3175201300025,
+      "actual_snr_db": 20.000000168232855,
+      "expected_snr_at_distance_db": 20.0,
+      "modulation_hz": 0.55,
+      "difference_hz": 0.0,
+      "tonal_group_hz": [
+        52.0,
+        53.0
+      ],
+      "redetected": 2,
+      "eligible": 3,
+      "tonal_rate": 0.6666666666666666,
+      "classifier": {
+        "label": "Cargo",
+        "confidence": 0.6557,
+        "probabilities": {
+          "Background": 0.0414,
+          "Cargo": 0.6557,
+          "Passenger": 0.0297,
+          "Tug/Work": 0.2733
+        },
+        "n_segments": 46,
+        "duration_sec": 119.0,
+        "padded": false,
+        "elapsed_ms": 1317.9
+      }
+    }
+  ],
+  "recording_id": "vessel/181",
+  "truth": "Cargo",
+  "experiment": {
+    "frequency_hz": 1000,
+    "max_distance_m": 5000,
+    "noise_pattern": "82__27_09_13_H3_lluvia.wav",
+    "noise_root": "data/background_wav",
+    "reference_distance_m": 100,
+    "seed": 42,
+    "snr_db": [
+      54.3175201300025
+    ]
+  },
+  "intervention": "reduce background amplitude by the same loss as the vessel signal"
+}

@@ -19,8 +19,9 @@ from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, welch
 
 from dsp import demon, tonal as tonal_settings
-from dsp.explorer_spectrogram import MODE_PARAMETERS, MODES, recording_spectrogram
-from dsp.tonal import TONAL_BAND_HZ, representative_tonal
+from dsp.display_cache import cached_display
+from dsp.explorer_spectrogram import MODES, recording_spectrogram, read_mode_settings
+from dsp.tonal import representative_tonal
 
 explorer_bp = Blueprint('recordings', __name__, url_prefix='/api/recordings')
 _catalog_cache = {}
@@ -92,7 +93,8 @@ def catalog(refresh=False):
                         raise ValueError('CSV에 path, dataset, class 또는 unified_label이 필요합니다.')
                     for row in reader:
                         relative = Path(row['path'].replace(chr(92), '/')).as_posix()
-                        overrides[relative] = {'dataset': row['dataset'], 'class': row[label]}
+                        overrides[relative] = {'dataset': row['dataset'], 'class': row[label],
+                                               'recording_id': row.get('recording_id')}
         items, skipped = [], 0
         if root.is_dir():
             for candidate in sorted(root.rglob('*')):
@@ -112,6 +114,7 @@ def catalog(refresh=False):
                     dataset = meta.get('dataset') or (parts[0] if len(parts) >= 3 else '미지정')
                     category = meta.get('class') or (parts[-2] if len(parts) >= 2 else '미지정')
                     items.append(dict(path=rel, name=candidate.name, dataset=dataset,
+                                      recording_id=meta.get('recording_id') or Path(rel).with_suffix('').as_posix(),
                                       **{'class': category}, duration=round(info.duration, 6),
                                       sample_rate=info.samplerate, channels=info.channels))
                 except (RuntimeError, OSError, ValueError):
@@ -250,7 +253,8 @@ def measure_signal(samples, rate, bounds, band_limits, cfg, blades=None, *, back
     return empty
 
 
-def clip_analysis(source, cfg, bounds, background, blades, *, stage=None):
+def clip_analysis(source, cfg, bounds, background, blades, *, stage=None, lofar=None):
+    lofar = read_mode_settings("lofar") if lofar is None else lofar
     rate = source.samplerate
     if source.frames < 2:
         raise ValueError('분석할 음향 샘플이 부족합니다.')
@@ -301,7 +305,7 @@ def clip_analysis(source, cfg, bounds, background, blades, *, stage=None):
         "segments": len(windows), "segment_seconds": cfg["window_seconds"], "background": background,
         "shaft_candidates": candidates, "shaft_method": method, "rpm_reference": reference,
         "modulated_segments": modulated_segments, "modulation_hz": hz,
-        "tonals": representative_tonal(source, tonal_windows), "tonal_band_hz": TONAL_BAND_HZ,
+        "tonals": representative_tonal(source, tonal_windows, lofar), "tonal_band_hz": tonal_settings.tonal_band(lofar),
         "shafts": shaft_groups,
     }
 
@@ -349,11 +353,12 @@ def analysis():
             demon=cfg, requested_band_hz=bounds, effective_bands_hz=[[a, min(b, rate/2)] for a,b in bands if a < rate/2])
         if scope == 'clip':
             g.analysis_methods = []
-            g.analysis_params.update(tonal_band_hz=TONAL_BAND_HZ, tonal_segment_seconds=20,
-                                     lofar=MODE_PARAMETERS["lofar"], tonal_min_peak_db=tonal_settings.MIN_PEAK_DB,
+            lofar = read_mode_settings("lofar")
+            g.analysis_params.update(tonal_band_hz=tonal_settings.tonal_band(lofar), tonal_segment_seconds=20,
+                                     lofar=lofar, tonal_min_peak_db=tonal_settings.MIN_PEAK_DB,
                                      tonal_min_standard_score=tonal_settings.MIN_STANDARD_SCORE,
                                      tonal_min_temporal_support=tonal_settings.MIN_TEMPORAL_SUPPORT)
-            result = clip_analysis(source, cfg, bounds, background, blades, stage=analysis_stage)
+            result = clip_analysis(source, cfg, bounds, background, blades, stage=analysis_stage, lofar=lofar)
             g.analysis_params.update(windows=result["segments"], tonal_windows=result["tonal_segments"])
             g.analysis_result = result
             return jsonify(result)
@@ -394,5 +399,12 @@ def spectrogram():
     path = resolve_recording(request.args.get('path', ''))
     g.analysis_methods = [mode]
     g.analysis_stage = "wav_open"
-    return jsonify(recording_spectrogram(path, mode, g.analysis_params, stage=analysis_stage))
+    settings = demon.read_settings() if mode == "demon" else read_mode_settings(mode)
+    def compute():
+        return recording_spectrogram(path, mode, g.analysis_params, stage=analysis_stage,
+                                     demon_cfg=settings if mode == "demon" else None,
+                                     analysis_cfg={mode: settings})
+    payload, hit = cached_display(path, mode, settings, g.analysis_params, compute)
+    g.analysis_cache = "hit" if hit else "miss"
+    return jsonify(dict(payload, cache_hit=hit, display_cache_hit=hit))
 

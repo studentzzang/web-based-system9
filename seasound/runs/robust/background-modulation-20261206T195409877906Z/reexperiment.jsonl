@@ -1,0 +1,6 @@
+{"condition": "original", "dominant_modulation_hz": 8.9, "actual_snr_db": null}
+{"condition": "distance_only", "dominant_modulation_hz": 8.9, "actual_snr_db": null}
+{"condition": "logged_noise_only", "dominant_modulation_hz": 0.85, "actual_snr_db": null}
+{"condition": "logged_mixture", "dominant_modulation_hz": 0.85, "actual_snr_db": -14.317520052369678}
+{"condition": "replacement_noise_only", "dominant_modulation_hz": 2.1, "actual_snr_db": null}
+{"condition": "replacement_mixture", "dominant_modulation_hz": 2.1, "actual_snr_db": -14.317520160365731}

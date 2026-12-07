@@ -250,6 +250,7 @@
       map.fitBounds(metadata.bounds, { padding: [20, 20] });
       updateClock();
       await loadScene();
+      window.dispatchEvent(new Event('traffic-ready'));
     } catch (error) {
       setStatus(error.message, true);
       controls.count.textContent = 'AIS 데이터 없음';
@@ -268,5 +269,35 @@
   controls.slider.addEventListener('input', () => scheduleScene());
   controls.slider.addEventListener('change', () => scheduleScene(true));
   controls.play.addEventListener('click', togglePlayback);
+  window.SeaTraffic = {
+    state() {
+      const center = map.getCenter();
+      return { at: selectedIsoTime(), class: controls.filter.value,
+        selected_mmsi: selectedMmsi, center: { lat: center.lat, lon: center.lng },
+        zoom: map.getZoom(), playback_speed: Number(controls.speed.value) };
+    },
+    restore(run) {
+      stopPlayback();
+      clearTimeout(debounceTimer);
+      if (pendingRequest) pendingRequest.abort();
+      sceneSequence++;
+      const config = run.config, result = run.result;
+      const minutes = Math.round((Date.parse(config.at_utc) - Date.parse(metadata.start_utc)) / 60000);
+      controls.slider.value = String(Math.max(0, Math.min(Number(controls.slider.max), minutes)));
+      controls.filter.value = config.class_filter;
+      controls.speed.value = String(config.playback_speed);
+      selectedMmsi = config.selected_mmsi;
+      selectedTrack = result.selected_track;
+      currentPositions = new Map(result.vessels.map(vessel => [vessel.mmsi, vessel]));
+      map.setView([config.map.lat, config.map.lon], config.map.zoom);
+      updateClock();
+      renderMarkers();
+      showVessel(currentPositions.get(selectedMmsi));
+      controls.count.textContent = `${result.count.toLocaleString('ko-KR')}척 표시`;
+      setStatus(run.source_matches
+        ? `저장된 ${config.at_utc.slice(11, 16)} UTC 지도 결과를 복원했습니다.`
+        : '저장된 지도를 복원했습니다. 현재 AIS CSV가 저장 당시와 다릅니다.', !run.source_matches);
+    },
+  };
   initialize();
 })();
