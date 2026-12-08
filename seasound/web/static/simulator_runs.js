@@ -67,7 +67,7 @@
     a.value = runsById.has(nextA) ? nextA : '';
     b.value = runsById.has(nextB) ? nextB : '';
     updateButtons();
-    status.textContent = `${rows.length}개 청음 기록을 찾았습니다. 새 simulator 기록만 표시합니다.`;
+    status.textContent = `${rows.length}개 청음 기록을 찾았습니다.`;
   }
   function row(table, label, left, right) {
     const tr = table.insertRow();

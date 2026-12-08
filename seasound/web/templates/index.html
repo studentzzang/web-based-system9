@@ -2,7 +2,7 @@
 {% block content %}
 
 <div class="home-grid">
-{% for key, name, state, description in [('explorer','Explorer','녹음 검색 · A/B 비교','녹음을 검색하고 파형·STFT 재생 커서 및 토널·조건부 회전수를 비교합니다.'),('classifier','Classifier','미구현','선종 분류 모델과 추론 API 연결이 필요합니다.'),('traffic','Traffic Map','AIS 항적 재생 · 선종 필터','AIS 기록을 시간에 따라 재생하고, 선종별 위치·항적과 선박 정보를 확인합니다.'),('simulator','Simulator','지도 청음 · 합성 음향','청음기 위치와 시간을 바꿔 주변 선박의 수신 레벨을 보고 합성 소리를 듣습니다.'),('lab.robustness','Robustness Lab','거리 · SNR 비교','같은 녹음에서 잡음과 거리에 따른 토널·변조·분류 결과를 비교합니다.')] %}
+{% for key, name, state, description in [('explorer','Explorer','녹음 검색 · A/B 비교','녹음을 검색하고 파형·STFT 재생 커서 및 토널·조건부 회전수를 비교합니다.'),('classifier','Classifier','WAV 업로드 · 선종 추정','WAV 파일을 올려 선종 추정 결과를 확인합니다.'),('traffic','Traffic Map','AIS 항적 재생 · 선종 필터','AIS 기록을 시간에 따라 재생하고, 선종별 위치·항적과 선박 정보를 확인합니다.'),('simulator','Simulator','지도 청음 · 합성 음향','청음기 위치와 시간을 바꿔 주변 선박의 수신 레벨을 보고 합성 소리를 듣습니다.'),('lab.robustness','Robustness Lab','거리 · SNR 비교','같은 녹음에서 잡음과 거리에 따른 토널·변조·분류 결과를 비교합니다.')] %}
 <a class="panel home-card" href="{{ url_for(key) }}"><span class="tag">{{ state }}</span><h2>{{ name }}</h2><p>{{ description }}</p><span>화면 열기 →</span></a>
 {% endfor %}
 <a class="panel home-card" href="{{ url_for('experiments.index') }}"><span class="tag">저장 결과 조회</span><h2>Experiments</h2><p>모듈별 실험 설정·로그·결과를 조회하고 두 실험을 비교합니다.</p><span>화면 열기 →</span></a>

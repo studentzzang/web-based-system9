@@ -29,7 +29,7 @@
       select.value = prior;
     }
     updateButtons();
-    status.textContent = `${rows.length}개 지도 기록을 찾았습니다. 새 traffic 기록만 표시합니다.`;
+    status.textContent = `${rows.length}개 지도 기록을 찾았습니다.`;
   }
   function addRow(table, label, left, right) {
     const row = table.insertRow();
