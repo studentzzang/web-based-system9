@@ -6,43 +6,53 @@ SeaSound는 Flask와 로컬 파일로 실행한다. 이 문서는 Explorer, Clas
 
 ## 1. 코드와 데이터 준비
 
-팀에서 받은 `web-based-system9` Git 작업 폴더를 연다. 저장소 루트에 `requirements.txt`가 있고, 그 아래 `seasound/web/app.py`가 있어야 한다. 64비트 Python과 브라우저를 준비한다. Classifier는 CPU에서 실행할 수 있다. 지도 화면을 표시하려면 브라우저에서 Leaflet CDN과 OpenStreetMap 타일 서버에 접속할 수 있어야 한다.
+프로젝트 코드는 [SeaSound GitHub 저장소](https://github.com/studentzzang/web-based-system9)에서 받는다. Git이 설치된 PC에서는 프로젝트를 저장할 폴더에서 PowerShell을 열고 다음 명령을 실행한다.
+
+~~~powershell
+git clone https://github.com/studentzzang/web-based-system9.git
+Set-Location .\web-based-system9
+~~~
+
+Git 없이 받으려면 저장소에서 **Code → Download ZIP**을 선택하고 압축을 푼다. ZIP이나 제출물로 받은 경우에는 `requirements.txt`가 있는 폴더에서 PowerShell을 연다.
+
+저장소 루트에 `requirements.txt`가 있고, 그 아래 `seasound/web/app.py`가 있어야 한다. 64비트 Python 3.14.10과 브라우저를 준비한다. Classifier는 CPU에서 실행할 수 있다. 지도 화면을 표시하려면 브라우저에서 Leaflet CDN과 OpenStreetMap 타일 서버에 접속할 수 있어야 한다.
 
 데이터베이스 설치는 필요 없다.
 
 ### Git 복제본에 포함된 파일
 
-저장소를 복제하면 아래 CSV를 `seasound/data/`에서 바로 확인할 수 있다.
+저장소를 복제하면 아래 CSV와 배경 WAV를 `seasound/data/`에서 바로 확인할 수 있다.
 
 | 기본 경로 | 용도 |
 | --- | --- |
 | `seasound/data/ais_clean.csv` | Traffic Map과 Simulator가 읽는 샌프란시스코만 정제 AIS 데이터 |
 | `seasound/data/catalog.csv` | Explorer와 Classifier에서 사용할 녹음 경로·선종·분할 목록 |
 | `seasound/data/metadata.csv` | VTUAD 원본 녹음의 파일 경로·선종·샘플레이트 등의 메타데이터 |
+| `seasound/data/background_wav/82__27_09_13_H3_lluvia.wav` | Robustness Lab 기본 ShipsEar E 클래스 배경음 |
 
 기본 Classifier 체크포인트도 Git에 포함된다. `seasound/runs/20261125-194621_4cls_nfft4096_s42/best.pt`에 있으며 Robustness Lab의 AI 비교에도 사용한다.
 
 ### Google Drive에서 받을 데이터
 
-WAV를 비롯해 Git 복제본에 포함되지 않은 나머지 데이터는 팀 Google Drive 공유 폴더에서 다운로드한다.
+VTUAD 음원은 팀 Google Drive 공유 폴더에서 `vtuad_wav` 폴더를 다운로드해 `seasound/data/` 아래에 배치한다.
 
-**Google Drive 주소**
-<!-- Google Drive 주소 입력란 -->
+[SeaSound 데이터 다운로드 (Google Drive)](https://drive.google.com/drive/folders/1vmaN0xddbcEUEyNR5cucV47nxscV3PtI)
 
 다운로드한 파일은 하위 폴더 구조를 유지하면서 아래 기본 경로에 배치한다. 압축 파일로 받았다면 압축을 푼 뒤 최종 경로를 확인한다.
 
 | 기본 경로 | 용도 |
 | --- | --- |
 | `seasound/data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000/` | 기본 VTUAD 음원 루트. 내부 `vessel/` 등 하위 폴더를 유지한다. |
-| `seasound/data/background_wav/82__27_09_13_H3_lluvia.wav` | Robustness Lab 기본 ShipsEar E 클래스 배경음 |
 
 기본 VTUAD 음원 루트에는 WAV가 525개 있다. 음원을 다른 폴더에 유지하려면 `seasound/configs/setting.yaml`의 `paths.wav_root`를 실제 음원 루트로 바꾼다.
 
 ## 2. Python 환경과 Flask 서버 실행
 
+처음 설치하는 경우에는 아래 [새 가상환경 설치](#새-가상환경-설치)부터 진행한다.
+
 ### 팀 실행 환경으로 시작
 
-팀에서 의존성을 설치해 둔 환경이 있다면 저장소 루트에서 그 Python을 지정한다. 경로를 묻는 메시지가 뜨면 해당 환경의 `python.exe` 전체 경로를 입력한다.
+팀에서 의존성을 설치해 둔 환경이 있다면 저장소 루트에서 그 Python을 지정한다. 경로를 묻는 메시지가 뜨면 Python 3.14.10으로 준비된 환경의 `python.exe` 전체 경로를 입력한다. 버전 출력이 `Python 3.14.10`인지 확인한다.
 
 ~~~powershell
 $python = Read-Host 'SeaSound 실행 환경의 python.exe 경로'
@@ -55,20 +65,30 @@ Set-Location .\seasound
 
 ### 새 가상환경 설치
 
-저장소 루트에서 다음을 실행한다. 첫 명령의 `py`를 사용할 수 없는 경우 설치한 `python.exe`를 지정한다.
+Python 3.14.10이 없다면 [Python.org 공식 배포 페이지](https://www.python.org/downloads/release/python-31410/)에서 Windows 64비트 설치 프로그램을 받는다. 설치 후 새 PowerShell을 열어 저장소 루트에서 아래 명령을 실행한다. 첫 줄의 출력이 `Python 3.14.10`인지 확인한다. `py` 실행기가 없다면 설치한 Python 3.14.10의 `python.exe` 전체 경로로 `-m venv`를 실행한다.
 
 ~~~powershell
-$venv = Join-Path $env:LOCALAPPDATA 'SeaSoundVenv'
-py -m venv $venv
+py -3.14 --version
+$venv = Join-Path $env:LOCALAPPDATA 'SeaSoundVenv314'
+py -3.14 -m venv $venv
 $python = Join-Path $venv 'Scripts\python.exe'
 & $python -m pip install -r .\requirements.txt
+if ($LASTEXITCODE -ne 0) { throw '패키지 설치에 실패했습니다. 위의 pip 오류를 확인하세요.' }
+& $python -m pip check
 ~~~
 
-설치가 완료되면 저장소 루트에서 위의 `Set-Location .\seasound`와 Flask 실행 명령을 실행한다.
+패키지 설치가 끝나고 `pip check`가 `No broken requirements found.`를 출력하면, **설치에 사용한 PowerShell 창에서** 다음 두 줄을 실행한다. 방금 만든 가상환경의 Python으로 서버가 시작된다.
 
-> 현재 저장소의 `requirements.txt`로 Windows Python 3.10.5에서 새 설치를 사전 점검했을 때 `numpy==2.5.4`를 찾지 못했다. 이 환경에서는 첫 절처럼 의존성이 준비된 팀 Python으로 실행한다. 새 환경을 배포할 때는 실제로 사용한 Python·OS·GPU 여부와 `& $python -m pip freeze` 결과를 함께 기록한다.
+~~~powershell
+Set-Location .\seasound
+& $python -m flask --app web.app run --host 127.0.0.1 --port 5000
+~~~
 
-기능 확인 환경은 **Windows 64비트, Python 3.10.5, CPU 모드**였다. 주요 버전은 Flask 3.1.3, Werkzeug 3.1.9, NumPy 1.26.4, SciPy 1.15.3, librosa 0.11.0, SoundFile 0.14.0, PyYAML 6.0.3, Pillow 10.3.0, matplotlib 3.10.9, PyTorch 2.14.1+cpu, torchvision 0.29.2+cpu였다.
+PowerShell에 `Running on http://127.0.0.1:5000`이 표시되면 브라우저에서 [SeaSound 홈](http://127.0.0.1:5000/)을 연다. 기능을 체험하는 동안 이 창은 열어 둔다. 3절의 확인 명령은 별도 PowerShell 창에서 실행하고, 체험을 마치면 서버를 실행한 창에서 `Ctrl+C`를 눌러 종료한다.
+
+기존 Python 3.10 환경은 별도로 유지할 수 있다. 이 저장소의 현재 `requirements.txt`는 Python 3.14.10 기준이며, Python 3.10에서는 NumPy 2.5.4 등을 설치할 수 없다.
+
+2026-12-09에 **Windows 64비트, Python 3.14.10, CPU 모드**의 새 가상환경에서 `requirements.txt` 전체 설치와 `pip check`를 확인했다. Flask 테스트 클라이언트로 `/`, `/explorer`, `/classifier`, `/traffic`, `/simulator`, `/robustness`, `/experiments`, `/api/traffic/meta`, `/api/simulator/meta`, `/api/classifier/model`이 모두 HTTP 200을 반환하는 것도 확인했다. 주요 버전은 Flask 3.1.3, Werkzeug 3.1.9, NumPy 2.5.4, SciPy 1.18.1, librosa 1.0.0, SoundFile 0.14.0, PyYAML 6.0.3, Pillow 13.0.0, pandas 3.1.2, scikit-learn 1.9.1, matplotlib 3.11.2, PyTorch 2.15.0+cpu, torchvision 0.29.2다.
 
 ## 3. 첫 실행과 기능 확인
 
@@ -104,11 +124,12 @@ Invoke-RestMethod "$base/api/simulator/meta"
 
 공통 데이터 경로는 `configs/setting.yaml`에서 수정한 뒤 서버를 다시 시작한다. 별도 설정 파일을 적용하려면 서버 실행 터미널에서 `$env:SEASOUND_SETTINGS = "C:\경로\setting.yaml"`을 지정한다. AIS를 교체하면 Traffic Map과 Simulator 양쪽의 `/meta`에서 조회 범위를 확인한다.
 
-팀에서 NOAA 원본 `.csv.zst`를 받았다면 `seasound/`에서 다음 명령으로 별도 정제 파일을 생성할 수 있다. 다른 날짜나 해역을 정제할 경우 `configs/traffic.yaml` 사본에서 `date_utc`, `bounds`, `source_url`을 먼저 맞춘다. `$python`에는 2절에서 선택한 Python 실행 파일 경로가 들어 있어야 하며, AIS 정제에는 `zstandard`가 필요하다.
+팀에서 NOAA 원본 `.csv.zst`를 받았다면 `seasound/`에서 다음 명령으로 별도 정제 파일을 생성할 수 있다. 기본 날짜와 해역을 사용하려면 설정 경로로 `configs/traffic.yaml`을 입력한다. 다른 날짜나 해역을 사용하려면 이 파일을 `configs/traffic_new.yaml`로 복사하고 `date_utc`, `bounds`, `source_url`을 수정한 뒤, 설정 경로로 `configs/traffic_new.yaml`을 입력한다. `$python`에는 2절에서 선택한 Python 실행 파일 경로가 들어 있어야 하며, AIS 정제에는 `zstandard`가 필요하다.
 
 ~~~powershell
 $sourceAis = Read-Host 'NOAA 원본 .csv.zst 파일의 전체 경로'
-& $python scripts/build_ais.py $sourceAis data/ais_clean_new.csv --config configs/traffic.yaml --runs-root runs
+$aisConfig = Read-Host '사용할 AIS 설정 YAML 경로 (seasound 폴더 기준)'
+& $python scripts/build_ais.py $sourceAis data/ais_clean_new.csv --config $aisConfig --runs-root runs
 ~~~
 
 정제 결과는 `data/ais_clean_new.csv`, 요약은 `data/ais_clean_new.summary.json`, 정제 로그는 `runs/traffic/ais-clean-…/ais_clean.jsonl`에 저장된다. 적용하려면 `setting.yaml`의 `paths.ais_csv`를 `data/ais_clean_new.csv`로 바꾼 뒤 서버를 다시 시작한다.
