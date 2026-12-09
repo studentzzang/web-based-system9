@@ -44,3 +44,41 @@ def effective_label_counts(labels, rec_ids, per_recording, n_classes):
         seen[r] = lab
     counts = np.bincount(list(seen.values()), minlength=n_classes).astype(np.float64)
     return counts * per_recording
+
+
+class ClassBalancedSampler:
+    """매 에폭 클래스마다 같은 개수(per_class)를 뽑는다.
+
+    클래스 안에서는 녹음을 먼저 고르게 고르고(긴 녹음 편향 방지) 그 녹음의 세그먼트를 하나 뽑는다.
+    Tug/Work 처럼 녹음이 많은 클래스와 Fishing 처럼 적은 클래스가 한 에폭에 같은 비중으로 학습된다.
+    """
+
+    def __init__(self, labels, rec_ids, per_class, seed):
+        self.per_class = int(per_class)
+        self.seed = int(seed)
+        self.epoch = 0
+        by_class = {}
+        for i, (lab, r) in enumerate(zip(labels, rec_ids)):
+            by_class.setdefault(lab, {}).setdefault(r, []).append(i)
+        # 클래스 -> [녹음별 세그먼트 인덱스 배열, ...]
+        self.classes = {lab: [np.asarray(recs[r]) for r in sorted(recs)]
+                        for lab, recs in sorted(by_class.items())}
+
+    def set_epoch(self, epoch):
+        self.epoch = int(epoch)
+
+    def __len__(self):
+        return len(self.classes) * self.per_class
+
+    def __iter__(self):
+        rng = np.random.default_rng([self.seed, self.epoch, 1])
+        picks = []
+        for lab in sorted(self.classes):
+            recs = self.classes[lab]
+            which = rng.integers(0, len(recs), size=self.per_class)      # 녹음을 고르게
+            for w in which:
+                seg = recs[w]
+                picks.append(int(seg[rng.integers(0, len(seg))]))        # 그 녹음의 세그먼트 하나
+        out = np.asarray(picks)
+        rng.shuffle(out)
+        return iter(out.tolist())

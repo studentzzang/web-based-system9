@@ -1,0 +1,17 @@
+catalog: data/catalog.csv
+output_root: data/features
+wav_root: data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000
+target_sr: 16000
+segment:
+  length_sec: 5.0
+  hop_sec: 2.5
+logmel:
+  n_fft: 1024
+  hop_length: 320
+  n_mels: 128
+  fmin: 10.0
+  fmax: 4000.0
+  ref: 1.0
+  amin: 1.0e-10
+  top_db: null
+store_dtype: float16

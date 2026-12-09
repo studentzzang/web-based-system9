@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import yaml
 from torch.utils.data import DataLoader
 
@@ -35,7 +36,7 @@ from logging_utils.logger import JsonlLogger, env_info, make_run_id
 from ml.dataset import SegmentDataset
 from ml.metrics import recording_level, report
 from ml.model import build_resnet18
-from ml.sampling import RecordingBalancedSampler, effective_label_counts
+from ml.sampling import ClassBalancedSampler, RecordingBalancedSampler, effective_label_counts
 
 
 def seed_everything(seed, deterministic):
@@ -137,7 +138,9 @@ def main():
         print(f"[info] {s}: {df['recording_id'].nunique()} recordings, {len(df)} segments")
 
     datasets = {s: SegmentDataset(df, feature_dir, class_to_idx, norm["mean"], norm["std"],
-                                  augment=(s == "train" and tc.get("spec_augment", True)))
+                                  augment=(s == "train"),
+                                  aug=(tc.get("augment") or {}) if s == "train" else None,
+                                  spec_aug=bool(tc.get("spec_augment", True)))
                 for s, df in parts.items()}
     nw = int(tc.get("num_workers", 0))
     g = torch.Generator()
@@ -147,7 +150,13 @@ def main():
     # 학습 샘플링: "segment" = 세그먼트 전체를 섞음 (기본), "recording_balanced" = 녹음마다 같은 개수
     sampling = tc.get("sampling", "segment")
     per_rec = int(tc.get("segments_per_recording", 32))
-    if sampling == "recording_balanced":
+    per_class = int(tc.get("samples_per_class", 640))
+    if sampling == "class_balanced":
+        train_sampler = ClassBalancedSampler(datasets["train"].labels, datasets["train"].rec_ids,
+                                             per_class, seed)
+        train_loader = DataLoader(datasets["train"], batch_size=tc["batch_size"],
+                                  sampler=train_sampler, drop_last=True, **common)
+    elif sampling == "recording_balanced":
         train_sampler = RecordingBalancedSampler(datasets["train"].rec_ids, per_rec, seed)
         train_loader = DataLoader(datasets["train"], batch_size=tc["batch_size"],
                                   sampler=train_sampler, drop_last=True, **common)
@@ -166,7 +175,9 @@ def main():
     # ---- 모델 ----
     model = build_resnet18(len(class_names), cfg["model"].get("pretrained", True)).to(device)
     power = float(tc.get("class_weight_power", 0.0))
-    if sampling == "recording_balanced":
+    if sampling == "class_balanced":   # 에폭마다 클래스별로 같은 개수 -> 실효 빈도 동일
+        seg_counts = np.full(len(class_names), float(per_class))
+    elif sampling == "recording_balanced":
         seg_counts = effective_label_counts(datasets["train"].labels, datasets["train"].rec_ids,
                                             per_rec, len(class_names))
     else:
@@ -181,13 +192,26 @@ def main():
                weights=[round(float(v), 4) for v in w])
     label_smoothing = float(tc.get("label_smoothing", 0.0))
     mixup_alpha = float(tc.get("mixup_alpha", 0.0))
-    train_criterion = nn.CrossEntropyLoss(weight=weight, label_smoothing=label_smoothing)
+    focal_gamma = float(tc.get("focal_gamma", 0.0))
+    _ce = nn.CrossEntropyLoss(weight=weight, label_smoothing=label_smoothing)
+
+    def train_criterion(logits, target):
+        if focal_gamma <= 0:
+            return _ce(logits, target)
+        # focal loss: 쉽게 맞히는 예시(pt 높음)의 비중을 (1-pt)^gamma 로 줄여 헷갈리는 예시에 집중
+        ce = F.cross_entropy(logits, target, weight=weight, label_smoothing=label_smoothing,
+                             reduction="none")
+        pt = torch.softmax(logits, dim=1).gather(1, target[:, None]).squeeze(1).detach()
+        return ((1.0 - pt) ** focal_gamma * ce).mean()
     criterion = nn.CrossEntropyLoss(weight=weight)  # 검증·테스트용 (smoothing 없이, 실험 간 비교 가능)
     mix_rng = np.random.default_rng([seed, 7])
-    logger.log("train_options", sampling=sampling, segments_per_recording=per_rec,
+    print(f"[info] augment={tc.get('augment') or 'off'} spec_augment={tc.get('spec_augment', True)}")
+    logger.log("train_options", augment=tc.get("augment") or {}, sampling=sampling, segments_per_recording=per_rec,
                train_samples_per_epoch=len(train_loader) * tc["batch_size"],
-               mixup_alpha=mixup_alpha, label_smoothing=label_smoothing)
-    print(f"[info] sampling={sampling} (per_rec={per_rec}) mixup={mixup_alpha} "
+               mixup_alpha=mixup_alpha, label_smoothing=label_smoothing,
+               samples_per_class=per_class if sampling == "class_balanced" else None,
+               focal_gamma=focal_gamma)
+    print(f"[info] sampling={sampling} (per_rec={per_rec}, per_class={per_class}) focal={focal_gamma} mixup={mixup_alpha} "
           f"label_smoothing={label_smoothing} train_batches/epoch={len(train_loader)}")
     optimizer = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"])
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=tc["epochs"])

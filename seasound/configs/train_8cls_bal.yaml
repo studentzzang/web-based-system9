@@ -1,0 +1,32 @@
+# 8클래스 + 녹음 균형 샘플링 + mixup + label smoothing (증강 없음, 비교용)
+tag: 8cls_nfft4096_bal
+seed: 42
+
+data:
+  # n_fft 4096 / fmax 4000 특징 폴더 (0.724 모델과 같은 전처리)
+  feature_dir: data/features/ce086e2abe29
+  classes: [Background, Cargo, Fishing, Other, Passenger, Small craft, Tanker, Tug/Work]
+
+model:
+  name: resnet18
+  pretrained: true
+
+train:
+  epochs: 40
+  batch_size: 64
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  patience: 10
+  select_metric: val_rec_macro_f1
+  spec_augment: true
+  class_weight_power: 1.0
+  amp: true
+  num_workers: 0
+  deterministic: true
+  sampling: recording_balanced
+  segments_per_recording: 32
+  mixup_alpha: 0.4
+  label_smoothing: 0.1
+  focal_gamma: 0.0
+
+output_root: runs
