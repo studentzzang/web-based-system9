@@ -1,0 +1,8 @@
+﻿class,precision,recall,f1,test_recordings
+Background,0.600,0.500,0.545,6
+Cargo,0.643,0.600,0.621,15
+Fishing,0.429,0.600,0.500,5
+Other,0.800,0.667,0.727,6
+Passenger,0.769,1.000,0.870,10
+Small craft,0.400,0.333,0.364,6
+Tug/Work,0.655,0.633,0.644,30
