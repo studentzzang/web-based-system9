@@ -1,0 +1,6 @@
+{"condition": "original", "dominant_modulation_hz": 8.9, "actual_snr_db": null}
+{"condition": "actual_snr_20_db", "target_actual_snr_db": 20, "actual_snr_db": 19.99999970147719, "noise_gain": 0.004312877860655546, "dominant_modulation_hz": 0.85, "difference_hz": 8.05}
+{"condition": "actual_snr_30_db", "target_actual_snr_db": 30, "actual_snr_db": 30.00000012006769, "noise_gain": 0.0013638517309785825, "dominant_modulation_hz": 8.9, "difference_hz": 0.0}
+{"condition": "actual_snr_40_db", "target_actual_snr_db": 40, "actual_snr_db": 40.00000028708185, "noise_gain": 0.0004312877860655546, "dominant_modulation_hz": 8.9, "difference_hz": 0.0}
+{"condition": "actual_snr_50_db", "target_actual_snr_db": 50, "actual_snr_db": 49.999999748874004, "noise_gain": 0.00013638517309785825, "dominant_modulation_hz": 8.9, "difference_hz": 0.0}
+{"condition": "actual_snr_60_db", "target_actual_snr_db": 60, "actual_snr_db": 60.00000028675934, "noise_gain": 4.312877860655546e-05, "dominant_modulation_hz": 8.9, "difference_hz": 0.0}

@@ -176,6 +176,8 @@ python -m analysis.numerical_validation
 
 공통 Experiments 화면(`/experiments`)에서는 Explorer, Classifier, Traffic Map, Simulator, Robustness Lab의 저장 기록을 모듈과 유형으로 조회한다. 같은 유형의 두 기록을 선택하면 주요 결과와 조건별 수치, 변경된 설정을 비교하고 원본 로그 및 결과 파일을 확인할 수 있다. 이전 Explorer 분석과 Classifier 추론은 JSONL의 기록 행 단위로 표시하며, 새 Explorer 분석 및 학습·AIS 정제·시뮬레이션·환경 변화 등은 저장된 실험 ID를 사용한다. 조회·비교 과정은 기존 기록을 변경하지 않는다.
 
+Experiments에서 모듈별 실행 화면을 열어 새 실험을 수행하고, 해당 화면 상단의 결과 비교 링크로 돌아와 저장된 결과 A/B를 선택한다. 종합 평가, 모델 학습 등 터미널 실행 유형은 해당 실행 명령을 표시하며 수행이 완료된 후 목록을 다시 읽는다.
+
 데이터셋별 및 전처리 조건별 LOFAR 비교 실험은 [데이터셋 비교 보고서](runs/dataset-comparison/20261205T143628889871Z/report.md)에 정리했다. VTUAD 공통 네 선종 56개와 DeepShip 63개를 비교하고, 동일 7개 WAV에서 FFT 및 분석 구간을 바꾼 실험이다.
 
 ## 6. 담당 원인 분석 사례

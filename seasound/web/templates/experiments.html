@@ -18,12 +18,27 @@
 {% endif %}
 {% endmacro %}
 {% block content %}
-<p class="experiment-intro">모듈별 저장 기록을 찾아 같은 유형의 두 실험을 선택하세요.</p>
+<p class="experiment-intro">모듈을 선택해 새 실험을 실행하고 저장된 두 결과를 비교하세요.</p>
 <nav class="experiment-modules" aria-label="실험 모듈">
   {% for key, item in modules.items() %}
   <a href="{{ url_for('experiments.index', module=key) }}" class="{{ 'active' if module == key else '' }}" {% if module == key %}aria-current="page"{% endif %}>{{ item[0] }}</a>
   {% endfor %}
 </nav>
+<section class="panel experiment-panel experiment-launch" aria-label="{{ module_label }} 실험 실행">
+  <div>
+    <h2>{{ module_label }} 실험 실행</h2>
+    {% if batch_command %}
+    <p>seasound 폴더의 터미널에서 해당 평가를 실행한 뒤 목록을 새로 읽으세요.</p>
+    <code class="experiment-command">{{ batch_command }}</code>
+    {% else %}
+    <p>{{ action[2] }} 실행 후 해당 모듈의 결과 비교 링크를 누르면 여기로 돌아옵니다.</p>
+    {% endif %}
+  </div>
+  <div class="experiment-launch-actions">
+    <a class="experiment-launch-button" href="{{ url_for(action[0]) }}">{{ action[1] }} →</a>
+    <a class="experiment-refresh" href="{{ url_for('experiments.index', module=module, kind=kind) }}">목록 새로 읽기</a>
+  </div>
+</section>
 <section class="panel experiment-panel" aria-label="실험 목록">
   <div class="experiment-heading"><h2>{{ module_label }} 실험 목록</h2><span class="tag">{{ runs|length }}건</span></div>
   <form method="get" class="experiment-filters">

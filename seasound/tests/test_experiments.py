@@ -12,6 +12,23 @@ from web.app import app
 
 
 class ExperimentBrowserTests(unittest.TestCase):
+    def test_launch_and_return_links_for_every_module(self):
+        with app.test_client() as client:
+            for module, endpoint in (("explorer", "/explorer"), ("classifier", "/classifier"),
+                                     ("traffic", "/traffic"), ("simulator", "/simulator"),
+                                     ("robustness", "/robustness")):
+                page = client.get("/experiments", query_string={"module": module})
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(f'href="{endpoint}"'.encode(), page.data)
+                self.assertIn("목록 새로 읽기".encode(), page.data)
+                view = client.get(endpoint)
+                self.assertEqual(view.status_code, 200)
+                self.assertIn(f'href="/experiments?module={module}"'.encode(), view.data)
+            inference = client.get("/experiments?module=classifier")
+            self.assertIn(b'value="inference" selected', inference.data)
+            study = client.get("/experiments?module=robustness&kind=study")
+            self.assertIn(b"python -m analysis.robustness_conditions", study.data)
+
     def test_existing_run_formats_and_comparison(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

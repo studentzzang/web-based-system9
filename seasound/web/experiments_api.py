@@ -12,6 +12,26 @@ from logging_utils.experiment_runs import MODULES, catalog
 bp = Blueprint("experiments", __name__)
 ROOT = Path(__file__).resolve().parents[1]
 
+MODULE_ACTIONS = {
+    "explorer": ("explorer", "Explorer에서 분석 실행", "녹음을 불러오고 분석 또는 시각화를 실행하면 결과가 자동 저장됩니다."),
+    "classifier": ("classifier", "Classifier에서 분류 실행", "새 WAV를 업로드해 분류하면 추론 로그가 저장됩니다."),
+    "traffic": ("traffic", "Traffic Map에서 실험 실행", "관측 시각과 선종 필터를 선택한 뒤 현재 상태 저장을 누르세요."),
+    "simulator": ("simulator", "Simulator에서 실험 실행", "청음기 위치·반경·시간을 지정한 뒤 현재 결과 저장을 누르세요."),
+    "robustness": ("lab.robustness", "Robustness Lab에서 실험 실행", "녹음과 거리를 선택해 실험을 실행하면 결과가 자동 저장됩니다."),
+}
+
+BATCH_COMMANDS = {
+    ("explorer", "spectra"): "python -m analysis.class_spectra --split test",
+    ("explorer", "performance"): "python -m analysis.visualization_performance",
+    ("explorer", "dataset"): "python -m analysis.dataset_preprocess_comparison",
+    ("explorer", "validation"): "python -m analysis.numerical_validation",
+    ("classifier", "training"): "python -m ml.train --config configs/train.yaml",
+    ("traffic", "ais-clean"): "python scripts/build_ais.py --config configs/traffic.yaml",
+    ("robustness", "study"): "python -m analysis.robustness_conditions",
+    ("robustness", "background-case"): "python -m analysis.background_modulation_case <종합평가폴더> --recording vessel/102 --replacement background/2",
+    ("robustness", "snr-case"): "python -m analysis.snr10_case <종합평가폴더> --recording vessel/28",
+}
+
 
 def selection():
     module = request.args.get("module", "robustness")
@@ -20,7 +40,7 @@ def selection():
     label, kinds = MODULES[module]
     kind = request.args.get("kind")
     if kind not in kinds:
-        kind = next(iter(kinds))
+        kind = "inference" if module == "classifier" else next(iter(kinds))
     return module, label, kinds, kind
 
 
@@ -117,6 +137,7 @@ def index():
     return render_template(
         "experiments.html", title="실험 관리", page="experiments.index",
         modules=MODULES, module=module, module_label=label, kinds=kinds, kind=kind, query=query,
+        action=MODULE_ACTIONS[module], batch_command=BATCH_COMMANDS.get((module, kind)),
         runs=runs, visible=runs[(page-1)*page_size:page*page_size], current_page=page, pages=pages,
         a=a, b=b, error=error, summary=comparison_rows(a.summary if a else {}, b.summary if b else {}),
         conditions=comparison_rows(a.conditions if a else {}, b.conditions if b else {}),
