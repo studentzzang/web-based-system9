@@ -240,9 +240,27 @@
       })
       .finally(() => loadList());
 
+    // 확신도 원: 판정 확신도만큼 채움 (디자인 CSS의 고정 원을 덮어씀)
+    const ring = q(".confidence");
+    function setRing(p) {
+      if (!ring) return;
+      if (!document.getElementById("clf-ring-style")) {
+        const st = document.createElement("style");
+        st.id = "clf-ring-style";
+        st.textContent =
+          "#clf-root .confidence.clf-ring{background:radial-gradient(closest-side,#fff 79%,transparent 80% 100%),conic-gradient(#6f9e93 calc(var(--clf-p)*1%),#e3e9e7 0)!important;border:0!important;border-radius:50%!important}" +
+          "#clf-root .confidence.clf-ring::before,#clf-root .confidence.clf-ring::after,#clf-root .confidence.clf-ring svg{display:none!important}";
+        document.head.appendChild(st);
+      }
+      ring.classList.add("clf-ring");
+      ring.style.setProperty("--clf-p", p == null ? 0 : Math.round(p * 100));
+    }
+    setRing(null);
+
     function show(j, rtt, name) {
       if (fileName && name) fileName.textContent = name;
       conf.textContent = Math.round(j.confidence * 100) + "%";
+      setRing(j.confidence);
       label.textContent = j.label;
       const truth = j.true_label
         ? ` · 정답 ${j.true_label} ${j.correct === true ? "✓" : j.correct === false ? "✗" : ""}`
@@ -287,6 +305,7 @@
         if (!f) return;
         label.textContent = "판정 중...";
         conf.textContent = "–";
+        setRing(null);
         probs.innerHTML = "";
         const fd = new FormData();
         fd.append("file", f);
