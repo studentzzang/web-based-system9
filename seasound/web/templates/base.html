@@ -16,9 +16,8 @@
   {% endfor %}</nav>
   <nav aria-label="실험 관리">
     <a href="{{ url_for('experiments.index') }}" class="nav-item {{ 'active' if page == 'experiments.index' else '' }}" {% if page == 'experiments.index' %}aria-current="page"{% endif %}><span aria-hidden="true">▤</span>Experiments <small>실험 관리</small></a>
-  </nav><div class="side-foot">Project 2+3 · 개발 중</div>
+  </nav><div class="side-foot">Project 2+3</div>
 </aside>
-{% set compare_module = {'explorer': 'explorer', 'classifier': 'classifier', 'traffic': 'traffic', 'simulator': 'simulator', 'lab.robustness': 'robustness'}.get(page) %}
-<div class="workspace"><header class="topbar"><div><a href="{{ url_for('index') }}">SeaSound Lab</a> / <strong>{{ title }}</strong></div>{% if compare_module %}<a class="preview-pill experiment-return-link" href="{{ url_for('experiments.index', module=compare_module) }}">{{ '분석' if compare_module == 'explorer' else '실험' }} 결과 비교 →</a>{% else %}<span class="preview-pill">기능별 구현 상태 안내</span>{% endif %}</header>
-<main id="content"><section class="module"><div class="module-heading"><div><span class="kicker">SEASOUND WORKSPACE</span><h1>{{ title }}</h1></div></div>{% block content %}{% endblock %}</section><footer>SeaSound Lab · STFT는 API 응답을 표시하며 디자인 예시는 별도 안내합니다.</footer></main></div>
+<div class="workspace"><header class="topbar"><div><a href="{{ url_for('index') }}">SeaSound Lab</a> / <strong>{{ title }}</strong></div></header>
+<main id="content"><section class="module"><div class="module-heading"><div><span class="kicker">SEASOUND WORKSPACE</span><h1>{{ title }}</h1></div></div>{% block content %}{% endblock %}</section><footer>SeaSound Lab</footer></main></div>
 </div></body></html>

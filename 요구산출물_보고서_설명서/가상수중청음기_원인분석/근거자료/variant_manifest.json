@@ -1,0 +1,28 @@
+[
+  {
+    "case": "V1",
+    "run_id": "sim-20261207T110511Z-1342c356",
+    "frequency_hz": 10000,
+    "at_utc": "2026-06-30T12:15:00Z",
+    "total_rl_db": 96.84,
+    "vessel_count": 30,
+    "sha256": {
+      "config.yaml": "adc0b5f41fa52ea9c24831ff0392cfe5f65e4cdb7dd289598deb6de3ddac29a8",
+      "simulation.jsonl": "523aa0f1c7446609b6d792499cb99ea68f9193017b09c0b3d6cb9bc3fef0523e",
+      "preview.wav": "e74a37e6c4981475a80fe998ace4a60dadf7e0660745d391e32aae2c2216b2aa"
+    }
+  },
+  {
+    "case": "V2",
+    "run_id": "sim-20261207T110512Z-565b829f",
+    "frequency_hz": 10000,
+    "at_utc": "2026-06-30T12:30:00Z",
+    "total_rl_db": 102.24,
+    "vessel_count": 32,
+    "sha256": {
+      "config.yaml": "d8cc2a805f784a9587edf725274dcc0cf98d9cf98c20556b6c1c50b85daf2f54",
+      "simulation.jsonl": "a283b1e7c893b1e816acc64119bde2057a2479b1918921ba50037645b3e01b1b",
+      "preview.wav": "e521dbfbbf42a81012bf4484e54f0cbfa9ff42d4c3945f69527c1f964ac54b03"
+    }
+  }
+]

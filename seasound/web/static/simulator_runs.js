@@ -67,7 +67,7 @@
     a.value = runsById.has(nextA) ? nextA : '';
     b.value = runsById.has(nextB) ? nextB : '';
     updateButtons();
-    status.textContent = `${rows.length}개 청음 기록을 찾았습니다. 새 simulator 기록만 표시합니다.`;
+    status.textContent = `${rows.length}개 청음 기록을 찾았습니다.`;
   }
   function row(table, label, left, right) {
     const tr = table.insertRow();
@@ -123,7 +123,7 @@
     try {
       const run = await json(detailUrl(a.value));
       window.SeaSimulator.restore(run);
-      status.textContent = `${a.value} 기록을 불러왔습니다.${run.has_audio ? ' 실험 A 재생 버튼으로 들을 수 있습니다.' : ''}`;
+      status.textContent = `실험 A (${a.value})가 위쪽 지도와 청음 조건, 수신 레벨 그래프에 적용됐습니다.${run.has_audio ? ' 실험 A 재생 버튼으로 들을 수 있습니다.' : ''}`;
     } catch (error) { status.textContent = error.message; }
   });
   compare.addEventListener('click', async () => {
@@ -131,7 +131,7 @@
       const [first, second] = await Promise.all([json(detailUrl(a.value)), json(detailUrl(b.value))]);
       output.replaceChildren();
       const table = document.createElement('table');
-      row(table, '항목', '실험 A', '실험 B');
+      row(table, '항목', 'A', 'B');
       row(table, 'AIS 시각', first.result.at_utc, second.result.at_utc);
       row(table, '반경', `${first.result.radius_km} km`, `${second.result.radius_km} km`);
       row(table, '선박 수', `${first.result.vessel_count}척`, `${second.result.vessel_count}척`);

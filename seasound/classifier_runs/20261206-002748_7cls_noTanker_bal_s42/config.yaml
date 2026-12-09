@@ -1,0 +1,32 @@
+tag: 7cls_noTanker_bal
+seed: 42
+data:
+  feature_dir: data/features/ce086e2abe29
+  classes:
+  - Background
+  - Cargo
+  - Fishing
+  - Other
+  - Passenger
+  - Small craft
+  - Tug/Work
+model:
+  name: resnet18
+  pretrained: true
+train:
+  epochs: 40
+  batch_size: 64
+  lr: 0.0003
+  weight_decay: 0.0001
+  patience: 12
+  select_metric: val_rec_macro_f1
+  spec_augment: true
+  class_weight_power: 1.0
+  amp: true
+  num_workers: 0
+  deterministic: true
+  sampling: recording_balanced
+  segments_per_recording: 32
+  mixup_alpha: 0.4
+  label_smoothing: 0.1
+output_root: runs

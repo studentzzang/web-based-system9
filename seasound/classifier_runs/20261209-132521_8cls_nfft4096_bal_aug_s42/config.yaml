@@ -1,0 +1,42 @@
+tag: 8cls_nfft4096_bal_aug
+seed: 42
+data:
+  feature_dir: data/features/ce086e2abe29
+  classes:
+  - Background
+  - Cargo
+  - Fishing
+  - Other
+  - Passenger
+  - Small craft
+  - Tanker
+  - Tug/Work
+model:
+  name: resnet18
+  pretrained: true
+train:
+  epochs: 40
+  batch_size: 64
+  lr: 0.0003
+  weight_decay: 0.0001
+  patience: 10
+  select_metric: val_rec_macro_f1
+  spec_augment: true
+  class_weight_power: 1.0
+  amp: true
+  num_workers: 0
+  deterministic: true
+  sampling: recording_balanced
+  segments_per_recording: 32
+  mixup_alpha: 0.4
+  label_smoothing: 0.1
+  focal_gamma: 0.0
+  augment:
+    gain_db: 6
+    time_shift: true
+    freq_shift: 2
+    bg_mix_prob: 0.5
+    bg_snr_db:
+    - 0
+    - 20
+output_root: runs

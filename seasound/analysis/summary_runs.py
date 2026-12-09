@@ -50,7 +50,7 @@ def main():
     ap.add_argument("--csv", action="store_true", help="runs/summary.csv 로 저장")
     args = ap.parse_args()
 
-    runs = sorted(d for d in (ROOT / "runs").glob("*") if (d / "test_metrics.json").exists())
+    runs = sorted(d for d in (ROOT / "classifier_runs").glob("*") if (d / "test_metrics.json").exists())
     if not runs:
         raise SystemExit("runs/ 에 test_metrics.json 이 있는 실험이 없습니다.")
     rows, pcs = [], []
@@ -84,10 +84,14 @@ def main():
     print("\n\n※ 클래스 수가 다른 실험끼리는 점수를 직접 비교할 수 없음. 설정 선택은 val_F1, 보고는 test_F1.")
 
     if args.csv:
-        out = ROOT / "runs" / "summary.csv"
+        out = ROOT / "classifier_runs" / "summary.csv"
         df.merge(pc.reset_index(), on="run").to_csv(out, index=False, encoding="utf-8-sig")
         print(f"저장: {out}")
 
 
 if __name__ == "__main__":
     main()
+
+
+
+
