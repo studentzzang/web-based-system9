@@ -1,0 +1,86 @@
+[
+  {
+    "case": "S1",
+    "run_id": "sim-20261207T110346Z-e356f971",
+    "at_utc": "2026-06-30T12:15:00Z",
+    "radius_km": 5,
+    "vessel_count": 30,
+    "total_rl_db": 98.94,
+    "sha256": {
+      "config.yaml": "a834a5b11b67b8aa2a124f37f81a1b28439c8c690d9a0e954ebfa567c8ba4289",
+      "simulation.jsonl": "43ab850eee8ee4b25fe3d5e46207c7d507bc6f223b5ec64c69ff743ce4b882f6",
+      "preview.wav": "3ed5a717f270ae7587e154010634a5fd8e019cefe4cb0381fe177c7b2fca5330"
+    },
+    "saved_source_matches": true
+  },
+  {
+    "case": "S2",
+    "run_id": "sim-20261207T110347Z-6f8f92b8",
+    "at_utc": "2026-06-30T12:30:00Z",
+    "radius_km": 5,
+    "vessel_count": 32,
+    "total_rl_db": 104.22,
+    "sha256": {
+      "config.yaml": "fe00b03143e4f6877990efc32ea69bf8b9349ec36a41f1996753fd176907edee",
+      "simulation.jsonl": "dfcfcf4b92b84f9fb78b43250ebbac2002a1614c4e6a977d3290c51ab88c5970",
+      "preview.wav": "d9502d4f2ce5eb2d6bd86a7ba382526a4319c109b6ae8d92e48444d5a2f368b8"
+    },
+    "saved_source_matches": true
+  },
+  {
+    "case": "S3",
+    "run_id": "sim-20261207T110347Z-0d5cd7bd",
+    "at_utc": "2026-06-30T12:15:00Z",
+    "radius_km": 2,
+    "vessel_count": 4,
+    "total_rl_db": 97.09,
+    "sha256": {
+      "config.yaml": "09069eb54b6f6445f2c900f3b30b7d7c74ea9db5367e354927c19578708593cd",
+      "simulation.jsonl": "0cb82de52880b39da726017b0f9f16e63c476c7c1d8789906b12445c3aad34d6",
+      "preview.wav": "3164600e8a877956f2d38d93232ab0a95d5bbf51157ab4050a83c2ab997b57de"
+    },
+    "saved_source_matches": true
+  },
+  {
+    "case": "S4",
+    "run_id": "sim-20261207T110347Z-02f618f0",
+    "at_utc": "2026-06-30T12:30:00Z",
+    "radius_km": 2,
+    "vessel_count": 7,
+    "total_rl_db": 103.54,
+    "sha256": {
+      "config.yaml": "2ec2b86f623ffabf17324c875540cc47a8d9993cbabeb4bf9030c78edbd34a88",
+      "simulation.jsonl": "dd3d3adf6885c1d605b7cd3222910c7b5d99c96b74f5fd229947ddad0f9cc3c9",
+      "preview.wav": "fe075ddcdf71ccd69de2ef9e1aa93be06af22e711a763b605028018a196ad7d3"
+    },
+    "saved_source_matches": true
+  },
+  {
+    "case": "S5",
+    "run_id": "sim-20261207T110347Z-6f832da1",
+    "at_utc": "2026-06-30T12:15:00Z",
+    "radius_km": 1.5,
+    "vessel_count": 2,
+    "total_rl_db": 95.34,
+    "sha256": {
+      "config.yaml": "6b305c4322cf88cf6825b29031a6e4c5d30a59bf63ded86a422b95df29663095",
+      "simulation.jsonl": "5990322b161afe26db737c09bcd6c4289db665846c0b49057abbd82f3570045d",
+      "preview.wav": "16500634acfd56bff293768b02f559f39d1a859dda5ded5816776d81e5ff45ca"
+    },
+    "saved_source_matches": true
+  },
+  {
+    "case": "S6",
+    "run_id": "sim-20261207T110347Z-49e50041",
+    "at_utc": "2026-06-30T12:30:00Z",
+    "radius_km": 1.5,
+    "vessel_count": 2,
+    "total_rl_db": 95.34,
+    "sha256": {
+      "config.yaml": "a43064d073d0fc283ed0dee3ed140a1f0b1f4e957762b97148c215c86f6caf16",
+      "simulation.jsonl": "d5f05ebc3e891388c88f182c2f44e8c67af4c91864055317fe104fd8dfd08cc8",
+      "preview.wav": "16500634acfd56bff293768b02f559f39d1a859dda5ded5816776d81e5ff45ca"
+    },
+    "saved_source_matches": true
+  }
+]

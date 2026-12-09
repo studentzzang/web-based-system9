@@ -1,0 +1,38 @@
+ais_csv: C:\Users\jhp31\OneDrive\바탕 화면\web-team-project\web-based-system9\seasound\data\ais_clean.csv
+ais_sha256: 00123def06639d66c7d3a9cbb53ad814b6cc9af8dc3eb4937620ffb327af575a
+audio:
+  reference_rl_db: 100
+  rms_at_reference: 0.08
+  sample_rate_hz: 16000
+  seconds: 5
+frequency_hz: 10000
+minimum_distance_m: 100
+module: simulator
+reference_speed_kn: 10
+sample_dataset: VTUAD
+sample_paths:
+  Cargo: vessel/181.wav
+  Fishing: vessel/192.wav
+  Other: vessel/46.wav
+  Passenger: vessel/509.wav
+  Small craft: vessel/22.wav
+  Tanker: vessel/9.wav
+  Tug/Work: vessel/230.wav
+seed: 42
+source_level_db:
+  Cargo: 160
+  Fishing: 148
+  Other: 148
+  Passenger: 157
+  Small craft: 145
+  Tanker: 164
+  Tug/Work: 154
+speed_db_per_doubling: 3
+web:
+  at_utc: '2026-06-30T12:15:00Z'
+  map_zoom: 11.0
+  radius_km: 5.0
+  receiver:
+    lat: 37.750087
+    lon: -122.357483
+  window_minutes: 30

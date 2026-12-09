@@ -29,7 +29,7 @@
       select.value = prior;
     }
     updateButtons();
-    status.textContent = `${rows.length}개 지도 기록을 찾았습니다. 새 traffic 기록만 표시합니다.`;
+    status.textContent = `${rows.length}개 지도 기록을 찾았습니다.`;
   }
   function addRow(table, label, left, right) {
     const row = table.insertRow();
@@ -54,7 +54,7 @@
     try {
       const run = await json(detailUrl(a.value));
       window.SeaTraffic.restore(run);
-      status.textContent = `${a.value} 기록을 불러왔습니다.`;
+      status.textContent = `실험 A (${a.value})가 위쪽 지도에 적용됐습니다.`;
     } catch (error) { status.textContent = error.message; }
   });
   compare.addEventListener('click', async () => {
@@ -70,7 +70,7 @@
       };
       output.replaceChildren();
       const table = document.createElement('table');
-      addRow(table, '항목', '실험 A', '실험 B');
+      addRow(table, '항목', 'A', 'B');
       addRow(table, 'AIS 시각', left.config.at_utc, right.config.at_utc);
       addRow(table, '선종 필터', left.config.class_filter || '전체', right.config.class_filter || '전체');
       addRow(table, '표시 선박', `${left.result.count}척`, `${right.result.count}척`);
