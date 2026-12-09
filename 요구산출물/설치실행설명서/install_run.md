@@ -8,24 +8,35 @@ SeaSound는 Flask와 로컬 파일로 실행한다. 이 문서는 Explorer, Clas
 
 팀에서 받은 `web-based-system9` Git 작업 폴더를 연다. 저장소 루트에 `requirements.txt`가 있고, 그 아래 `seasound/web/app.py`가 있어야 한다. 64비트 Python과 브라우저를 준비한다. Classifier는 CPU에서 실행할 수 있다. 지도 화면을 표시하려면 브라우저에서 Leaflet CDN과 OpenStreetMap 타일 서버에 접속할 수 있어야 한다.
 
-`seasound/data/`의 WAV와 CSV는 Git 복제와 별도로 준비한다. 데이터베이스 설치는 필요 없다.
+데이터베이스 설치는 필요 없다.
+
+### Git 복제본에 포함된 파일
+
+저장소를 복제하면 아래 CSV를 `seasound/data/`에서 바로 확인할 수 있다.
+
+| 기본 경로 | 용도 |
+| --- | --- |
+| `seasound/data/ais_clean.csv` | Traffic Map과 Simulator가 읽는 샌프란시스코만 정제 AIS 데이터 |
+| `seasound/data/catalog.csv` | Explorer와 Classifier에서 사용할 녹음 경로·선종·분할 목록 |
+| `seasound/data/metadata.csv` | VTUAD 원본 녹음의 파일 경로·선종·샘플레이트 등의 메타데이터 |
+
+기본 Classifier 체크포인트도 Git에 포함된다. `seasound/runs/20261125-194621_4cls_nfft4096_s42/best.pt`에 있으며 Robustness Lab의 AI 비교에도 사용한다.
+
+### Google Drive에서 받을 데이터
+
+WAV를 비롯해 Git 복제본에 포함되지 않은 나머지 데이터는 팀 Google Drive 공유 폴더에서 다운로드한다.
+
+**Google Drive 주소**
+<!-- Google Drive 주소 입력란 -->
+
+다운로드한 파일은 하위 폴더 구조를 유지하면서 아래 기본 경로에 배치한다. 압축 파일로 받았다면 압축을 푼 뒤 최종 경로를 확인한다.
 
 | 기본 경로 | 용도 |
 | --- | --- |
 | `seasound/data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000/` | 기본 VTUAD 음원 루트. 내부 `vessel/` 등 하위 폴더를 유지한다. |
-| `seasound/data/catalog.csv` | Explorer와 Classifier에서 사용할 녹음 경로·선종·분할 목록 |
-| `seasound/data/ais_clean.csv` | Traffic Map과 Simulator가 읽는 샌프란시스코만 AIS 예제 |
 | `seasound/data/background_wav/82__27_09_13_H3_lluvia.wav` | Robustness Lab 기본 ShipsEar E 클래스 배경음 |
-| `seasound/runs/20261125-194621_4cls_nfft4096_s42/best.pt` | 기본 Classifier 체크포인트. Robustness Lab의 AI 비교에도 사용한다. |
 
-WAV와 CSV는 팀 배포본을 사용한다. Hugging Face 접근 권한이 있다면 저장소 루트 README에 명시된 데이터셋을 별도 폴더에 받을 수 있다. 아래 명령은 `huggingface_hub`가 설치된 환경에서 실행한다. `hf auth login`에는 팀에서 받은 토큰을 사용한다.
-
-~~~powershell
-hf auth login
-hf download studentzzang/seasound-data --repo-type dataset --local-dir .\data-download
-~~~
-
-다운로드한 파일의 폴더 구조를 확인한 뒤 위 표의 위치에 배치한다. 음원을 다른 폴더에 유지하려면 `seasound/configs/setting.yaml`의 `paths.wav_root`를 실제 음원 루트로 바꾼다. 확인한 기본 VTUAD 루트에는 WAV 525개가 있었다. AIS 정제본과 배경 WAV가 다운로드 폴더에 없다면 팀 배포본에서 가져온다.
+기본 VTUAD 음원 루트에는 WAV가 525개 있다. 음원을 다른 폴더에 유지하려면 `seasound/configs/setting.yaml`의 `paths.wav_root`를 실제 음원 루트로 바꾼다.
 
 ## 2. Python 환경과 Flask 서버 실행
 
@@ -66,6 +77,7 @@ $python = Join-Path $venv 'Scripts\python.exe'
 ~~~powershell
 @(
   'data/catalog.csv'
+  'data/metadata.csv'
   'data/ais_clean.csv'
   'data/vtuad_wav/strict_interval_wav/inclusion_4000_exclusion_6000/vessel/9.wav'
   'data/background_wav/82__27_09_13_H3_lluvia.wav'
